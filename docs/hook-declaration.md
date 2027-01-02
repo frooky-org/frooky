@@ -165,7 +165,7 @@ In Objective-C and Swift, this is the same, e.g. with `objcClass: MyAppCache` an
 | `tokenCache.save()`  | ✅ `javaClass: Cache`, `objectClass: TokenCache` |
 | `secureCache.save()` | ❌ It runs the code of `SecureCache`             |
 
-- **`objectClass` is the class of the object,** and only in the event if it isn't the one in `javaClass`, `objcClass` or `swiftType`.
+- **`javaClass` is the class in the hook file,** and in the other languages `objcClass` or `swiftType`. [`objectClass`](./output.md#objectclass) is the class of the object, and only in the event if it is another one.
 - **Every call that runs the code counts,** also a `this.save()` of the class itself, and the `super.save()` of `SecureCache`.
 - **Each implementation needs a hook of its own.** So a [wildcard](#wildcards), an interface and `includeSubclasses` can make many: on Android 15, `"*"` on an activity about 600, and `run` of `java.lang.Runnable` about 3,500. frooky warns if one line of a hook file makes more than 100.
 
@@ -175,7 +175,7 @@ If a class only inherits the method, frooky goes up and hooks the closest superc
 
 | Call                 | Event                                                        |
 | -------------------- | ------------------------------------------------------------ |
-| `tokenCache.save()`  | ✅ `javaClass: TokenCache`, `declaringClass: Cache`          |
+| `tokenCache.save()`  | ✅ `javaClass: TokenCache`                                   |
 | `cache.save()`       | ❌ It runs the same code, but a `Cache` isn't a `TokenCache` |
 | `secureCache.save()` | ❌ It runs the code of `SecureCache`                         |
 
@@ -199,6 +199,7 @@ hooks:
 
 A call of `setText(CharSequence)` on a plain `TextView`, e.g. a label, isn't recorded.
 
+- **The event doesn't show which superclass has the code,** here `Cache`. The [`hook`](./output.md#hook) record does, as `implementingClass`.
 - **To record the calls on all objects,** hook the method on the superclass. This is also the only way for a `private` method, and for an inherited `static` one: frooky skips it with a warning, as it has no object by which the calls could be told apart. Only an inherited class method of Objective-C works.
 - **The hook still runs for every call,** also on other objects. frooky drops those before it decodes anything, and counts them as filtered in the [hook statistics](./cli.md#hook-statistics). On a method that the whole app uses, e.g. `hashCode` of `java.lang.Object` or `-init` of `NSObject`, this slows the app down.
 
@@ -218,11 +219,11 @@ If no class implements the method yet, the hook is `waiting` until one loads. To
 
 A hook on `TokenStore` from the example above gives these events:
 
-| Call                | Event                                                                          |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `tokenFile.save()`  | ✅ `javaClass: TokenFile`                                                      |
-| `tokenCache.save()` | ✅ `javaClass: TokenStore`, `declaringClass: Cache`, `objectClass: TokenCache` |
-| `cache.save()`      | ❌ It runs the same code, but a `Cache` isn't a `TokenStore`                   |
+| Call                | Event                                                        |
+| ------------------- | ------------------------------------------------------------ |
+| `tokenFile.save()`  | ✅ `javaClass: TokenStore`, `objectClass: TokenFile`         |
+| `tokenCache.save()` | ✅ `javaClass: TokenStore`, `objectClass: TokenCache`        |
+| `cache.save()`      | ❌ It runs the same code, but a `Cache` isn't a `TokenStore` |
 
 **An abstract class can also have methods with code.** frooky treats both kinds alike, so every class below it counts:
 
@@ -246,12 +247,12 @@ classDiagram
     AdminAccount --|> Account
 ```
 
-| Hook on `Account` | Call                    | Event                                               |
-| ----------------- | ----------------------- | --------------------------------------------------- |
-| `login`           | `userAccount.login()`   | ✅ `javaClass: UserAccount`                         |
-|                   | `adminAccount.login()`  | ✅ `javaClass: AdminAccount`                        |
-| `logout`          | `userAccount.logout()`  | ✅ `javaClass: Account`, `objectClass: UserAccount` |
-|                   | `adminAccount.logout()` | ✅ `javaClass: AdminAccount`                        |
+| Hook on `Account` | Call                    | Event                                                |
+| ----------------- | ----------------------- | ---------------------------------------------------- |
+| `login`           | `userAccount.login()`   | ✅ `javaClass: Account`, `objectClass: UserAccount`  |
+|                   | `adminAccount.login()`  | ✅ `javaClass: Account`, `objectClass: AdminAccount` |
+| `logout`          | `userAccount.logout()`  | ✅ `javaClass: Account`, `objectClass: UserAccount`  |
+|                   | `adminAccount.logout()` | ✅ `javaClass: Account`, `objectClass: AdminAccount` |
 
 In a normal class, the last call would only be recorded with [`includeSubclasses`](#includesubclasses).
 
@@ -263,7 +264,7 @@ Examples: [Java](./examples/android/java/01_basic_hooking/09_interfaces_and_abst
 
 Apps override many methods of Android and iOS, e.g. `onReceivedSslError` of `WebViewClient`, to decide what happens if a certificate is wrong. The call then runs the code of the app, and a hook on `WebViewClient` doesn't record it. In an obfuscated app, you often don't know the name of the app's class, e.g. `a.b.c`.
 
-With `includeSubclasses: true`, frooky also hooks the implementations of all subclasses, also of those that load later. The event names the class whose code ran:
+With `includeSubclasses: true`, frooky also hooks the implementations of all subclasses, also of those that load later. The event has the class of the app as `objectClass`:
 
 ```yaml
 javaClass: android.webkit.WebViewClient
@@ -274,11 +275,11 @@ hooks:
 
 With the classes from [above](#general-rules), a hook on `Cache` then gives these events:
 
-| Call                 | Event                                            | Without the option |
-| -------------------- | ------------------------------------------------ | :----------------: |
-| `cache.save()`       | ✅ `javaClass: Cache`                            |         ✅         |
-| `tokenCache.save()`  | ✅ `javaClass: Cache`, `objectClass: TokenCache` |         ✅         |
-| `secureCache.save()` | ✅ `javaClass: SecureCache`                      |         ❌         |
+| Call                 | Event                                             | Without the option |
+| -------------------- | ------------------------------------------------- | :----------------: |
+| `cache.save()`       | ✅ `javaClass: Cache`                             |         ✅         |
+| `tokenCache.save()`  | ✅ `javaClass: Cache`, `objectClass: TokenCache`  |         ✅         |
+| `secureCache.save()` | ✅ `javaClass: Cache`, `objectClass: SecureCache` |         ❌         |
 
 - **It changes nothing for an interface, a protocol or an abstract class,** as these always stand for all classes below them. On `java.lang.Object` and `NSObject`, frooky rejects this option, as nearly every class extends them.
 - **If you know the class or the package of the app,** name it instead, e.g. `javaClass: com.example.**`. This leaves out the classes of Android and of other libraries.
@@ -301,7 +302,7 @@ hookCollections:
       - SSL_read*
 ```
 
-- **Methods:** a pattern also matches the [inherited](#inherited-methods) ones, so `"*"` is what an IDE lists after `this.` or `self.` in the class. Only the methods of `java.lang.Object` and `NSObject`, e.g. `hashCode`, and the constructors of Java need their exact name. To leave the inherited ones out of the output, use `jq 'select(.type == "call" and .declaringClass == null)'`.
+- **Methods:** a pattern also matches the [inherited](#inherited-methods) ones, so `"*"` is what an IDE lists after `this.` or `self.` in the class. Only the methods of `java.lang.Object` and `NSObject`, e.g. `hashCode`, and the constructors of Java need their exact name.
 - **Functions:** a pattern only matches exported ones. A function with several names is hooked once, and so is one that another library re-exports.
 - **Classes, types and modules:** a pattern also matches those that load later. Java classes have [rules of their own](#class-wildcards).
 - **`params` and `returns`** apply to every match. In Java and Swift, frooky then only hooks the methods that have this overload. In native and Objective-C hooks, use them only for functions or methods with the same parameters.
@@ -385,7 +386,7 @@ classDiagram
 
 | Hook on `refresh` of `TokenStore` | Event                                                            |
 | --------------------------------- | ---------------------------------------------------------------- |
-| `tokenFile.refresh()`             | ✅ `javaClass: TokenFile`                                        |
+| `tokenFile.refresh()`             | ✅ `javaClass: TokenStore`, `objectClass: TokenFile`             |
 | `tokenCache.refresh()`            | ❌ It runs the `default` implementation, which frooky can't hook |
 
 frooky warns about it. To see the other calls, hook a method that the `default` one calls.
@@ -569,6 +570,8 @@ hooks:
 - **Use the name of Objective-C,** also if the app is written in Swift, where this protocol is called `URLSessionDelegate`. This also works in a [stripped app](#stripped-apps), as iOS itself needs these names.
 - **The class has to declare the protocol,** or extend one that does. To find a class that only has the method, name the classes of the app with a pattern, e.g. `objcClass: "*MyApp*"`. A pattern doesn't stand for a protocol.
 
+If the class `MyDelegate` of the app implements it, the event has `objcClass: NSURLSessionDelegate` and `objectClass: MyDelegate`.
+
 See [`07_protocols.yaml`](./examples/ios/objc/01_basic_hooking/07_protocols.yaml).
 
 ### Abstract Classes of Apple
@@ -592,7 +595,7 @@ classDiagram
 
 | Hook on `NSData`           | Call                                     | Event                                                |
 | -------------------------- | ---------------------------------------- | ---------------------------------------------------- |
-| `-length`                  | `[data length]`                          | ✅ `objcClass: _NSInlineData`                        |
+| `-length`                  | `[data length]`                          | ✅ `objcClass: NSData`, `objectClass: _NSInlineData` |
 | `-writeToFile:atomically:` | `[data writeToFile:path atomically:YES]` | ✅ `objcClass: NSData`, `objectClass: _NSInlineData` |
 
 frooky recognizes these classes by itself, e.g. `NSString`, `NSArray`, `NSDictionary`, `NSNumber`, `NSDate`, `NSFileHandle`, `NSInputStream` and `UIColor`. **If a hook on any other class of iOS records nothing, add [`includeSubclasses: true`](#includesubclasses),** e.g. for `UIPasteboard`, whose objects are of the private class `_UIConcretePasteboard`, or for `NSCoder`, `NSOperation` and `NSURLProtocol`, which only Apple's documentation calls abstract:
@@ -719,14 +722,14 @@ classDiagram
     TokenFile ..|> TokenStore
 ```
 
-| Hook                        | Call                   | Event                                                                          |
-| --------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
-| `save()` of `TokenStore`    | `tokenFile.save()`     | ✅ `swiftType: TokenFile`                                                      |
-|                             | `tokenCache.save()`    | ✅ `swiftType: TokenStore`, `declaringClass: Cache`, `objectClass: TokenCache` |
-|                             | `cache.save()`         | ❌ It runs the same code, but a `Cache` isn't a `TokenStore`                   |
-| `refresh()` of `TokenStore` | `tokenFile.refresh()`  | ✅ `swiftType: TokenFile`                                                      |
-|                             | `tokenCache.refresh()` | ✅ `swiftType: TokenStore`, `objectClass: TokenCache`                          |
-| `refresh()` of `TokenCache` | `tokenCache.refresh()` | ✅ `swiftType: TokenCache`, `declaringClass: TokenStore`                       |
+| Hook                        | Call                   | Event                                                        |
+| --------------------------- | ---------------------- | ------------------------------------------------------------ |
+| `save()` of `TokenStore`    | `tokenFile.save()`     | ✅ `swiftType: TokenStore`, `objectClass: TokenFile`         |
+|                             | `tokenCache.save()`    | ✅ `swiftType: TokenStore`, `objectClass: TokenCache`        |
+|                             | `cache.save()`         | ❌ It runs the same code, but a `Cache` isn't a `TokenStore` |
+| `refresh()` of `TokenStore` | `tokenFile.refresh()`  | ✅ `swiftType: TokenStore`, `objectClass: TokenFile`         |
+|                             | `tokenCache.refresh()` | ✅ `swiftType: TokenStore`, `objectClass: TokenCache`        |
+| `refresh()` of `TokenCache` | `tokenCache.refresh()` | ✅ `swiftType: TokenCache`                                   |
 
 So a hook on `finalize()` of the protocol `CryptoKit.HashFunction` records every hash function of CryptoKit, and one on `hash(data:)` of `CryptoKit.SHA256` works although the code is in this protocol.
 

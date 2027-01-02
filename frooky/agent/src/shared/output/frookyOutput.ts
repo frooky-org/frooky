@@ -108,8 +108,14 @@ export interface DecodedValue {
   /** Name of the parameter, if declared or known from the function signature. */
   name?: string;
 
-  /** Value that `set` replaced, when `set` modified this argument or return value. */
+  /**
+   * Value that `set` replaced, when `set` modified this argument or return value. If its class isn't `type`, an object with
+   * the class as `type` and the `value`.
+   */
   originalValue?: JsonValue;
+
+  /** Class of the object, only if it isn't `type` and if `value` doesn't name it, as in `com.example.Session@75da55a`. */
+  objectClass?: string;
 
   /** Decoded value passed to or returned by the call. */
   value?: JsonValue;
@@ -271,14 +277,8 @@ export interface HookFileRecord extends OutputRecordBase {
  * @public
  */
 export interface JavaCallTarget {
-  /**
-   * Java or Kotlin class whose code ran, e.g. one that implements the interface in the hook file. For an inherited method
-   * the class in the hook file, or with a pattern the class of the object.
-   */
+  /** Java or Kotlin class or interface in the hook file, or with a pattern one that it matches. */
   javaClass: string;
-
-  /** Superclass that declares the method, only when hooked as an inherited method on a subclass. */
-  declaringClass?: string;
 
   /** Method name, or `$init` for constructors. */
   method: string;
@@ -296,8 +296,8 @@ export interface JavaHookTarget {
   /** Hooked Java or Kotlin class (or pattern if not yet resolved, or if several classes inherit the method). */
   javaClass: string;
 
-  /** Superclass that declares the method, only when hooked as an inherited method on a subclass. */
-  declaringClass?: string;
+  /** Class that has the code, only if it isn't `javaClass`. It tells the hooks of an interface apart. */
+  implementingClass?: string;
 
   /** Method name or pattern, `$init` for constructors. */
   method: string;
@@ -353,14 +353,8 @@ export interface NativeHookTarget {
  * @public
  */
 export interface ObjcCallTarget {
-  /**
-   * Objective-C class whose code ran, e.g. a private subclass of `NSData` or one that implements the protocol in the hook
-   * file. For an inherited method the class or the protocol in the hook file, or with a pattern the class of the object.
-   */
+  /** Objective-C class or protocol in the hook file, or with a pattern a class that it matches. */
   objcClass: string;
-
-  /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
-  declaringClass?: string;
 
   /** Method as in a hook file: `-` (instance method) or `+` (class method) and the selector, e.g. `-setObject:forKey:`. */
   method: string;
@@ -372,11 +366,11 @@ export interface ObjcCallTarget {
  * @public
  */
 export interface ObjcHookTarget {
-  /** Hooked Objective-C class (or pattern or protocol if not yet resolved, or if several classes inherit the method). */
+  /** Hooked Objective-C class or protocol (or pattern if not yet resolved, or if several classes inherit the method). */
   objcClass: string;
 
-  /** Superclass that implements the method, only when hooked as an inherited method on a subclass. */
-  declaringClass?: string;
+  /** Class that has the code, only if it isn't `objcClass`. It tells the hooks of a protocol apart. */
+  implementingClass?: string;
 
   /** Method as in a hook file, e.g. `-setObject:forKey:` (or pattern if not yet resolved). */
   method: string;
@@ -389,15 +383,12 @@ export interface ObjcHookTarget {
  */
 export interface SwiftCallTarget {
   /**
-   * Module-qualified name of the Swift type whose code ran, including concrete generic arguments of the call. For an
-   * inherited method the type or the protocol in the hook file, or with a pattern the class of the object.
+   * Module-qualified name of the Swift type or protocol in the hook file, or with a pattern of a type that it matches,
+   * including concrete generic arguments of the call.
    */
   swiftType: string;
 
-  /** Superclass or protocol that has the code of the method, only when hooked on a type that inherits it. */
-  declaringClass?: string;
-
-  /** Whether the Swift type is a `class`, `struct`, `enum` or `protocol`. */
+  /** Whether `swiftType` is a `class`, `struct`, `enum` or `protocol`. */
   swiftKind: SwiftTypeKind;
 
   /** Swift method name with argument labels, e.g. `authenticate(user:password:)` or `init()`. */
@@ -419,10 +410,10 @@ export interface SwiftHookTarget {
   /** Swift type name (or pattern if not yet resolved, or if several classes inherit the method). */
   swiftType: string;
 
-  /** Superclass or protocol that has the code of the method, only when hooked on a type that inherits it. */
-  declaringClass?: string;
+  /** Type or protocol that has the code, only if it isn't `swiftType`. It tells the hooks of a protocol apart. */
+  implementingClass?: string;
 
-  /** Whether the Swift type is a `class`, `struct`, `enum` or `protocol` (present once installed). */
+  /** Whether `swiftType` is a `class`, `struct`, `enum` or `protocol` (present once installed). */
   swiftKind?: SwiftTypeKind;
 
   /** Swift method name, pattern or mangled symbol. */
@@ -569,7 +560,7 @@ export interface JavaCallRecord extends CallRecordBase, JavaCallTarget {
   /** The object that the method was called on, by its identity hash code in hex. Not for a static method. */
   objectId?: string;
 
-  /** The class of the object, only if it isn't `javaClass`, e.g. a subclass that inherits the method. */
+  /** The class of the object, only if it isn't `javaClass`, e.g. one that implements the interface, or a subclass. */
   objectClass?: string;
 }
 
@@ -595,7 +586,10 @@ export interface ObjcCallRecord extends CallRecordBase, ObjcCallTarget {
   /** The object that the method was called on, by its address. Not for a class method. */
   objectId?: string;
 
-  /** The class of the object, only if it isn't `objcClass`, e.g. a subclass that inherits the method. */
+  /**
+   * The class of the object, or the class that a class method was called on, only if it isn't `objcClass`, e.g. one that
+   * implements the protocol, or a subclass.
+   */
   objectClass?: string;
 }
 
@@ -612,8 +606,8 @@ export interface SwiftCallRecord extends CallRecordBase, SwiftCallTarget {
   objectId?: string;
 
   /**
-   * The class of the object, or the type that uses the code of a protocol, only if it isn't `swiftType`, e.g. a subclass that
-   * inherits the method.
+   * The type of the object, also of a struct or an enum, or the type that a static method was called on, only if it isn't
+   * `swiftType`, e.g. one that implements the protocol, or a subclass.
    */
   objectClass?: string;
 }

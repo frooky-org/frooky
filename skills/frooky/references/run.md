@@ -132,21 +132,20 @@ Each line of `output.ndjson` is one record. An event is a record of the `type` `
 }
 ```
 
-| Field                               | Content                                                                                                                                                                                          |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`, `kind`                      | `call`, and the kind of hook: `java`, `native`, `objc` or `swift`                                                                                                                                |
-| `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none                                                                                                   |
-| `javaClass`, `method`, `methodType` | Java hooks. `$init` is a constructor                                                                                                                                                             |
-| `module`, `symbol` or `offset`      | Native hooks                                                                                                                                                                                     |
-| `objcClass`, `method`               | Objective-C hooks. `method` has its `-` or `+`. The class is the one whose implementation ran, e.g. `__NSCFData`                                                                                 |
-| `swiftType`, `swiftKind`, `method`  | Swift hooks                                                                                                                                                                                      |
-| `objectId`                          | The object of the call: events with the same one are about the same object, within one run. Java: the identity hash code, Objective-C and Swift: the address. Native events have none            |
-| `objectClass`                       | The class of this object, only if it is another one than `javaClass`, `objcClass` or `swiftType`, e.g. a subclass that inherits the method                                                       |
-| `declaringClass`                    | The superclass, or in Swift also the protocol, that has the code of an inherited method                                                                                                          |
-| `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value`. If the hook file set it, `value` is what the app got, and `originalValue` what it was before |
-| `returnValue`                       | The return value. A failed native call can also have an `errno`                                                                                                                                  |
-| `exception`                         | What was thrown, with its `type` and, if it says something, `value`. A native hook needs `returns` or an `out` or `inout` parameter for it. The event then has no `returnValue`                  |
-| `stackTrace`                        | `java`, `native` or `skipped`, if enabled                                                                                                                                                        |
+| Field                               | Content                                                                                                                                                                                                                                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`, `kind`                      | `call`, and the kind of hook: `java`, `native`, `objc` or `swift`                                                                                                                                                                                                                             |
+| `hookFiles`                         | The hook files that recorded the call, by their `metadata.id`, or their path if they have none                                                                                                                                                                                                |
+| `javaClass`, `method`, `methodType` | Java hooks. The class or interface in the hook file, or one that the pattern matches. `$init` is a constructor                                                                                                                                                                                |
+| `module`, `symbol` or `offset`      | Native hooks                                                                                                                                                                                                                                                                                  |
+| `objcClass`, `method`               | Objective-C hooks. The class or the protocol in the hook file. `method` has its `-` or `+`                                                                                                                                                                                                    |
+| `swiftType`, `swiftKind`, `method`  | Swift hooks. The type or the protocol in the hook file, and its kind                                                                                                                                                                                                                          |
+| `objectId`                          | The object of the call: events with the same one are about the same object, within one run. Java: the identity hash code, Objective-C and Swift: the address. Native events have none                                                                                                         |
+| `objectClass`                       | The class that the method was called on, only if it is another one than in the hook file, e.g. one that implements the interface, or a subclass                                                                                                                                               |
+| `argsIn`, `argsOut`                 | The arguments decoded on entry and on return, each with `type`, `name` (if it has one) and `value`, and `objectClass` if the object is of another class than `type` and `value` doesn't name it. If the hook file set it, `value` is what the app got, and `originalValue` what it was before |
+| `returnValue`                       | The return value. A failed native call can also have an `errno`                                                                                                                                                                                                                               |
+| `exception`                         | What was thrown, with its `type` and, if it says something, `value`. A native hook needs `returns` or an `out` or `inout` parameter for it. The event then has no `returnValue`                                                                                                               |
+| `stackTrace`                        | `java`, `native` or `skipped`, if enabled                                                                                                                                                                                                                                                     |
 
 Empty fields are left out, e.g. the `returnValue` of a `void` method. Integers beyond 2^53 are decimal strings.
 
@@ -159,12 +158,12 @@ jq -c 'select(.type == "call" and (.hookFiles | index("crypto-symmetric-encrypti
 
 The other records describe the run, so the output can be read without the terminal:
 
-| `type`          | Content                                                                                                                    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `session-start` | First line: the versions, the device and the app                                                                           |
-| `hook-file`     | A hook file with its checksum (`sha256`) and `metadata`: `loaded` at the start, `reloaded` after a change with `-w` or `r` |
-| `hook`          | The `state` of a hook when it changes: `hooked`, `waiting`, `notFound`, `skipped` (with a `reason`), `removed`             |
-| `session-end`   | Last line: why the run ended (`reason`), and per hook the calls it `recorded` and the calls its filters dropped            |
+| `type`          | Content                                                                                                                                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-start` | First line: the versions, the device and the app                                                                                                                                                         |
+| `hook-file`     | A hook file with its checksum (`sha256`) and `metadata`: `loaded` at the start, `reloaded` after a change with `-w` or `r`                                                                               |
+| `hook`          | The `state` of a hook when it changes: `hooked`, `waiting`, `notFound`, `skipped` (with a `reason`), `removed`. `implementingClass` is the class that has the code, if it isn't the one in the hook file |
+| `session-end`   | Last line: why the run ended (`reason`), and per hook the calls it `recorded` and the calls its filters dropped                                                                                          |
 
 ```bash
 jq -c 'select(.type == "hook" and .state != "hooked")' output.ndjson   # hooks that aren't installed

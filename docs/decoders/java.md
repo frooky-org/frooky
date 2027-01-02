@@ -50,13 +50,11 @@ At runtime, the key is an `OpenSSLECPrivateKey`, an internal class that frooky d
 {
   "type": "java.security.PrivateKey",
   "name": "privateKey",
+  "objectClass": "com.android.org.conscrypt.OpenSSLECPrivateKey",
   "value": {
-    "type": "com.android.org.conscrypt.OpenSSLECPrivateKey",
-    "value": {
-      "algorithm": "EC",
-      "format": "PKCS#8",
-      "encoded": "0x3081870201003013..."
-    }
+    "algorithm": "EC",
+    "format": "PKCS#8",
+    "encoded": "0x3081870201003013..."
   }
 }
 ```

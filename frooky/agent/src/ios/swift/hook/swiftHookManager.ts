@@ -48,39 +48,38 @@ import type { TypeEntry } from "../swiftRuntimeTypes";
 import type { FoundType } from "../swiftTypeLookup";
 import { SwiftTypeLookup } from "../swiftTypeLookup";
 import type { SwiftHook } from "./swiftHook";
-import { attachSwiftHook, describeSwiftHook } from "./swiftHook";
+import { attachSwiftHook, describeSwiftHook, isSameSwiftType } from "./swiftHook";
 import { SwiftHookEvent } from "./swiftHookEvent";
 import type { ResolvedSwiftMethod } from "./swiftMethodResolver";
 import { resolveSwiftMethods } from "./swiftMethodResolver";
-import { classOf, isClass, nameOfReceiver, SwiftReceivers, SwiftWitnessReceiver } from "./swiftReceivers";
+import { classOf, isClass, nameOfReceiver, SwiftReceivers, SwiftTypeReceiver } from "./swiftReceivers";
 import { callerKeyOf, callKeyOf, SwiftSameHookCalls } from "./swiftSameHookCalls";
 import type { SwiftValueChanges } from "./swiftSetValue";
 import { addressesOf, planSwiftValueChanges, writeMemory, writeRegisters, writeResult } from "./swiftSetValue";
 
-// The type of the value that a call runs for, and the object if it is one.
+// The type that a method is called on, and the object if it is one.
 type Receiver = { type: NativePointer; object?: NativePointer };
 
-// Only the code of a protocol gets the type too, as it can run for a struct or an enum.
-function receiverOf({ protocolCode, hasObject, methodType }: SwiftHook, context: CpuContext): Receiver | undefined {
+// Undefined if the call doesn't say it, e.g. for a struct.
+function receiverOf({ protocolCode, hasObject, methodType, classReceiver }: SwiftHook, context: CpuContext): Receiver | undefined {
   const registers = context as unknown as Record<string, NativePointer>;
   const self = registers.x20;
+  // Only the code of a protocol gets the type too, as it can run for a struct or an enum.
   if (protocolCode) {
     const type = registers[protocolCode.typeRegister];
     if (methodType === "static" || !isClass(type)) return { type };
     const object = protocolCode.isClassOnly ? self : self.readPointer();
     return { type: classOf(object), object };
   }
+  if (classReceiver) return classReceiver.isTypeOf(self) ? { type: self } : undefined;
   return hasObject && !self.isNull() ? { type: classOf(self), object: self } : undefined;
 }
 
 const typeRegisterOf = ({ protocolCode }: SwiftHook, context: CpuContext): NativePointer =>
   (context as unknown as Record<string, NativePointer>)[protocolCode!.typeRegister];
 
-// The name of the type, if an event names another one.
-function otherType(type: NativePointer, swiftType: string): string | undefined {
-  const name = nameOfReceiver(type);
-  return name === swiftType ? undefined : name;
-}
+// The type that a method is called on, if an event names another one.
+const otherType = (type: string, swiftType: string): string | undefined => (isSameSwiftType(type, swiftType) ? undefined : type);
 
 const YIELD_AFTER_MS = 15;
 // From which the search takes seconds, in which the app waits.
@@ -119,7 +118,8 @@ async function isSwiftAvailable(): Promise<boolean> {
 type SwiftLeaveResult = { retval: unknown; thrown?: DecodedException };
 
 type SpecializedSwiftCall = {
-  swiftType?: string;
+  // The one with the code, with its type arguments.
+  codeType?: string;
   thrownTypeName?: string;
   inArgDecoders: ParamDecoder<SwiftHookValue>[];
   outArgDecoders: ParamDecoder<SwiftHookValue>[];
@@ -159,7 +159,7 @@ function mangledSymbolAt(address: NativePointer, { allocatingAddress, mangledSym
 }
 
 function isClassInit(hook: SwiftHook): boolean {
-  return hook.swiftKind === "class" && (hook.methodName === "init" || hook.methodName === "__allocating_init");
+  return hook.implementingKind === "class" && (hook.methodName === "init" || hook.methodName === "__allocating_init");
 }
 
 function returnedObjectId(raw: unknown, declaredType?: string): string | undefined {
@@ -236,7 +236,7 @@ function createGenericSpecializer(
       const built = hook.protocolCode ? specializeProtocolCode(hook, context) : buildGenericSpecialization(hook.codeType, shape, typeArguments);
       if (!built) return undefined;
       specialized = {
-        swiftType: hook.receivers ? undefined : built.swiftType,
+        codeType: built.swiftType,
         ...(thrownTypeName &&
           mentionsGenericSwiftParam(thrownTypeName) && { thrownTypeName: substituteGenericSwiftParams(thrownTypeName, built.typeMap) }),
         inArgDecoders: specializeParamDecoders(inArgDecoders, built.typeMap),
@@ -427,7 +427,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
   }
 
   private createHook(
-    { method, signature, owner, swiftType, swiftKind, inheritedBy, witnessOf }: ResolvedSwiftMethod,
+    { method, signature, owner, implementing, swiftType, swiftKind, inheritedBy, witnessOf }: ResolvedSwiftMethod,
     declaration: SwiftHookDeclaration,
   ): SwiftHook {
     const { decoderSettings, settingsByType } = declaration;
@@ -449,12 +449,15 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     return {
       swiftType,
       swiftKind,
+      implementingType: implementing.qualifiedName,
+      implementingKind: implementing.kind,
       codeType,
       hasObject: owner.kind === "class" && methodType === "instance" && !isInit,
       ...(inheritedBy && { receivers: new SwiftReceivers(inheritedBy) }),
       ...(inheritedBy && declaration.swiftType.includes("*") && { isTypePattern: true }),
       ...(owner.kind === "protocol" && { protocolCode: protocolCodeOf(owner.descriptor, signature, method.name) }),
-      ...(witnessOf && { witnessReceiver: new SwiftWitnessReceiver(witnessOf.descriptor) }),
+      ...(witnessOf && { witnessReceiver: new SwiftTypeReceiver(witnessOf.descriptor) }),
+      ...(owner.kind === "class" && methodType === "static" && { classReceiver: new SwiftTypeReceiver(owner.descriptor) }),
       methodName: signature.methodName,
       methodType,
       sameHookCalls,
@@ -496,12 +499,12 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
         continue;
       }
       const folded = this.otherHooksOnSameFunction(hook).find(
-        (other) => other.mangledSymbol !== hook.mangledSymbol || (hook.witnessReceiver && other.swiftType !== hook.swiftType),
+        (other) => other.mangledSymbol !== hook.mangledSymbol || (hook.witnessReceiver && other.implementingType !== hook.implementingType),
       );
       if (folded) {
         logger.warn(`${target} is the same function as ${describeSwiftHook(folded)} (${hook.address}): each call is recorded once per hook.`);
       }
-      const throughProtocol = hook.protocolCode && !hook.receivers && hook.swiftKind !== "protocol" ? ` for calls through ${hook.codeType}` : "";
+      const throughProtocol = hook.codeType !== hook.implementingType ? ` for calls through ${hook.codeType}` : "";
       logger.info(`Hooked ${target}${throughProtocol}${fromSource(source)}`);
       countSuccessfulHooks++;
     }
@@ -631,16 +634,15 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     // either inline `init` or delegate to it; suppress the `init` that it calls.
     const pendingInnerInit = hook.allocatingAddress ? new Set<string>() : undefined;
 
-    // Of the types of the hook file, the one that the value belongs to, if this isn't the name of the hook.
-    const namedReceiver = ({ type }: Receiver): string | undefined => {
-      // A struct or an enum has no subclasses, so it is the type itself, here with its generic arguments.
-      if (!isClass(type)) return hook.swiftKind === "protocol" ? undefined : nameOfReceiver(type);
-      return hook.isTypePattern ? hook.receivers?.nameFor(type) : undefined;
+    // The one of the hook file, with its type arguments if it is one of the types of the call.
+    const hookedTypeOf = (receiver: Receiver | undefined, ...typesOfCall: (string | undefined)[]): string => {
+      const named = (hook.isTypePattern && receiver && hook.receivers?.nameFor(receiver.type)) || hook.swiftType;
+      return typesOfCall.find((type) => type !== undefined && isSameSwiftType(type, named)) ?? named;
     };
     // Values of one type are taken for the same one, as they have no identity.
     const identityOf = (receiver?: Receiver): string => {
       if (receiver?.object) return String(receiver.object);
-      return receiver ? nameOfReceiver(receiver.type).replace(/<.*>$/, "") : hook.swiftType;
+      return receiver ? nameOfReceiver(receiver.type).replace(/<.*>$/, "") : hook.implementingType;
     };
 
     const buildHooks = (isAllocatingEntry: boolean): Pick<InstalledSwiftHook, "enter" | "leave" | "dropsCall" | "changeArgs" | "changeResult"> => {
@@ -686,13 +688,14 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
               })
             : EMPTY_STACK_TRACE;
           const endSameHookCall = sameHookCalls?.begin(hook, context, instance);
-          const swiftType = (receiver && namedReceiver(receiver)) ?? specialized?.swiftType ?? hook.swiftType;
+          const receiverType = receiver && nameOfReceiver(receiver.type);
+          const swiftType = hookedTypeOf(receiver, specialized?.codeType, receiverType);
           const call: SwiftHookCall = {
             logTarget,
             swiftType,
             thrownTypeName: specialized?.thrownTypeName,
             objectId: receiver?.object && String(receiver.object),
-            objectClass: receiver && otherType(receiver.type, swiftType),
+            objectClass: otherType(receiverType ?? specialized?.codeType ?? hook.implementingType, swiftType),
             args,
             argsIn,
             inArgDecoders,
@@ -795,7 +798,7 @@ export class SwiftHookManager extends HookManager<SwiftHookDeclaration, SwiftHoo
     const objectId =
       call.objectId ?? (exception === undefined && isClassInit(hook) ? returnedObjectId(returnValue, retTypeDecoder?.declaredType) : undefined);
     // Of an initializer.
-    if (objectId !== undefined && call.objectId === undefined) call.objectClass = otherType(classOf(ptr(objectId)), call.swiftType);
+    if (objectId !== undefined && call.objectId === undefined) call.objectClass = otherType(nameOfReceiver(classOf(ptr(objectId))), call.swiftType);
     if (waitsForSet) call.result = { objectId, args: decodedArgs, returned: decodedRetValue, returnValue };
     else this.record(hook, call, { objectId, args: decodedArgs, returned: decodedRetValue }, exception);
   }

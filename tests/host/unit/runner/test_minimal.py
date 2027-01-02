@@ -15,10 +15,10 @@ class TestMinimalEvent:
             "type": "call",
             "kind": "java",
             "javaClass": "a.B",
-            "declaringClass": "a.Base",
             "method": "run",
             "methodType": "instance",
-            "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "boolean", "value": False}],
+            "objectClass": "a.Child",
+            "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "java.util.Set", "objectClass": "java.util.HashSet", "value": []}],
             "returnValue": {"type": "java.lang.String", "value": "done"},
             "stackTrace": {"java": ["a.B.run (B.kt:1)"]},
         }
@@ -27,7 +27,8 @@ class TestMinimalEvent:
             "javaClass": "a.B",
             "method": "run",
             "objectId": "c437358",
-            "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "boolean", "value": False}],
+            "objectClass": "a.Child",
+            "argsIn": [{"type": "int", "name": "count", "value": 1}, {"type": "java.util.Set", "objectClass": "java.util.HashSet", "value": []}],
             "returnValue": {"type": "java.lang.String", "value": "done"},
             "stackTrace": {"java": ["a.B.run (B.kt:1)"]},
         }

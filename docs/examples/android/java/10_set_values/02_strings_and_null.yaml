@@ -32,6 +32,6 @@ hookCollections:
 
 # Expected events:
 #   Uri.parse:  argsIn [{type: java.lang.String, name: uriString, originalValue: "https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/?token=abc123",
-#               value: "https://example.org/"}], returnValue.value {type: android.net.Uri.StringUri, value: "https://example.org/"}
+#               value: "https://example.org/"}], returnValue {type: android.net.Uri, objectClass: android.net.Uri.StringUri, value: "https://example.org/"}
 #   setPackage: argsIn [{type: java.lang.String, name: packageName, originalValue: "value_passing_java.frooky.target.app", value: null}],
 #               and another one with originalValue "org.owasp.mastestapp"

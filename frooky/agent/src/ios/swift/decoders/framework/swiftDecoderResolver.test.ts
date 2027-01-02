@@ -5,6 +5,7 @@ import type { Metadata } from "frida-swift-bridge/abi";
 import { asSwiftObject, ClassInstance, metadataFor, metadataOf, MetadataKind, ValueInstance } from "frida-swift-bridge/abi";
 import type { DecodeSettings } from "../../../../shared/decoders/framework/decoderTypes";
 import type { DecodedValue } from "../../../../shared/decoders/framework/decodedValue";
+import { withObjectClass } from "../../../../shared/decoders/framework/decodedValue";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderChoice } from "../../../../shared/frookySettings";
 import type { InputParamSettings } from "../../../../shared/input/inputSettings";
@@ -136,6 +137,20 @@ describe("SwiftDecoderResolver", () => {
       expect(decoderFor("__C.NSString").decode(nsString("1.5").handle).value).toBe("1.5");
       expect(decoderFor("__C.NSObject").decode(nsString("1.5").handle).value).toEqual({ type: "NSString", value: "1.5" });
       expect(decoderFor("Swift.Optional<__C.NSString>").decode(null).value).toBeNull();
+    });
+
+    it("has its class as objectClass in the event, unless the value is its class and address", () => {
+      const object = ObjC.classes.NSObject.alloc().init();
+      const shownAs = (type: string, value: NativePointer, decoder?: DecoderChoice) =>
+        JSON.parse(JSON.stringify(withObjectClass(decoderFor(type, { decoder }).decode(value))));
+      const type = "__C.NSObject";
+
+      expect(shownAs(type, nsString("1.5").handle)).toEqual({ type, objectClass: "NSString", value: "1.5" });
+      expect(shownAs("__C.NSString", nsString("1.5").handle)).toEqual({ type: "__C.NSString", value: "1.5" });
+      expect(shownAs(type, nsString("1.5").handle, "string")).toEqual({ type, value: "1.5" });
+      expect(shownAs("__C.NSURL", object.handle)).toEqual({ type: "__C.NSURL", value: `NSObject@${String(object.handle)}` });
+      expect(shownAs(type, NULL)).toEqual({ type, value: null });
+      object.release();
     });
 
     it("is decoded with the decoder of the value or of its class in the hook file", () => {

@@ -44,7 +44,7 @@ class TestStrippedApp:
         assert {"https://mas.owasp.org/?token=abc", "https://mas.owasp.org/MASTG/"} <= urls, urls
         received = find_matched_events({"objcClass": "MastgObjcTest", "method": "-receiveString:"})
         received_args = [event.get("argsIn") for event in received]
-        assert [{"type": "id", "value": {"type": "NSString", "value": "Welcome OWASP MASCon"}}] in received_args, received_args
+        assert [{"type": "id", "objectClass": "NSString", "value": "Welcome OWASP MASCon"}] in received_args, received_args
         [digest] = find_matched_events({"module": "libcommonCrypto.dylib", "symbol": "CC_SHA256"})
         assert [arg.get("value") for arg in digest["argsIn"]] == ["frooky", 6]
         assert digest["argsOut"][0]["value"] == "0xe710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"
@@ -93,7 +93,8 @@ class TestStrippedApp:
         [login] = find_matched_events({"objcClass": "MASTestApp.MastgSession", "method": "-didLogIn:"})
         assert "MastgSessionDidLogIn" in str(login["argsIn"]), login
         [received] = find_matched_events({"method": "-URLSession:dataTask:didReceiveData:"})
-        assert (received["objcClass"], received["argsIn"][2]["value"]) == ("MASTestApp.MastgDownload", {"type": "NSData", "value": "frooky"}), received
+        assert (received["objcClass"], received["objectClass"]) == ("NSURLSessionDataDelegate", "MASTestApp.MastgDownload"), received
+        assert received["argsIn"][2] == {"type": "id", "objectClass": "NSData", "value": "frooky"}, received
         decoded = [(event.get("objectClass"), event["argsIn"][0]["value"]) for event in find_matched_events({"swiftType": "Foundation.JSONDecoder"})]
         assert (None, "Swift.Array<MASTestApp.DemoResult>") in decoded, decoded
         # The optimized app calls `super.decode` by an address that it looks up, which an iPhone without a jailbreak can't show.

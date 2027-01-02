@@ -28,9 +28,9 @@ export class SwiftReceivers {
   }
 }
 
-// The type whose function Swift calls through a protocol. Other calls can run the same code, as the optimizer shares it between functions.
-// They leave anything in the register in which Swift passes the type to this one.
-export class SwiftWitnessReceiver {
+// A type that Swift passes to a function in a register: the one whose function it calls through a protocol, or the class of a `static`
+// method. Anything else can be there too, as the optimizer shares code between functions, and doesn't pass what a function doesn't use.
+export class SwiftTypeReceiver {
   private readonly known = new Set<string>();
 
   // By the address of its descriptor.
@@ -53,6 +53,9 @@ export class SwiftWitnessReceiver {
   }
 }
 
+// More than any class has. What only looks like one in a register can be its own superclass.
+const MAX_SUPERCLASSES = 64;
+
 // Of the type and its superclasses, the nearest first. A class of Objective-C has none, e.g. the one that the runtime creates for an
 // observed object.
 function* descriptorsOf(type: NativePointer) {
@@ -61,7 +64,8 @@ function* descriptorsOf(type: NativePointer) {
     yield metadata.description;
     return;
   }
-  for (let cls: ClassMetadata | null = new ClassMetadata(type); cls; cls = cls.superclass) if (cls.isTypeMetadata) yield cls.description;
+  let cls: ClassMetadata | null = new ClassMetadata(type);
+  for (let i = 0; cls && i < MAX_SUPERCLASSES; i++, cls = cls.superclass) if (cls.isTypeMetadata) yield cls.description;
 }
 
 export const classOf = (object: NativePointer): NativePointer => ObjC.api.object_getClass(object);

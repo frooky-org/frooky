@@ -73,7 +73,9 @@ def fields_of(calls: Iterable[dict[str, Any]], hooks: Iterable[dict[str, Any]]) 
         for path, value in _flat({key: value for key, value in record.items() if key not in TARGET and key not in RECORD}):
             fields[target, path].add(value)
     for hook in hooks:
-        fields[_target(hook), "state of the hook"].add(hook["state"])
+        # Only the class that has the code tells the hooks of an interface apart.
+        code = f" in {hook['implementingClass']}" if "implementingClass" in hook else ""
+        fields[_target(hook), f"state of the hook{code}"].add(hook["state"])
     for target, count in counts.items():
         fields[target, "number of events"].add(str(count))
     return fields

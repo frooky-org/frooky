@@ -195,6 +195,24 @@ class TestOutputSchemaOnHostRecords:
 
 
 class TestOutputSchemaConstraints:
+    @pytest.mark.parametrize(
+        "target",
+        [
+            {"kind": "java", "javaClass": "com.example.TokenStore", "method": "save", "methodType": "instance"},
+            {"kind": "objc", "objcClass": "NSURLSessionDelegate", "method": "-URLSession:didBecomeInvalidWithError:"},
+            {"kind": "swift", "swiftType": "MyApp.TokenStore", "swiftKind": "protocol", "method": "save()", "methodType": "instance"},
+        ],
+        ids=lambda target: target["kind"],
+    )
+    def test_only_a_hook_names_the_class_that_has_the_code(self, record_validator: Draft7Validator, target: dict):
+        record = {"id": "0929f0ce-2701-429e-aa19-30bd99c272db", "timestamp": "2026-12-25T08:00:00.000Z", **target}
+        call, hook = {**record, "type": "call"}, {**record, "type": "hook", "state": "hooked"}
+        summary = json.loads(session_end("user-interrupt", None, 1.25, [{**target, "state": "hooked", "recorded": 1, "filtered": 0, "implementingClass": "TokenFile"}]))
+
+        assert [record_validator.is_valid({**call, field: "TokenFile"}) for field in ("objectClass", "implementingClass", "declaringClass")] == [True, False, False]
+        assert [record_validator.is_valid({**hook, field: "TokenFile"}) for field in ("objectClass", "implementingClass", "declaringClass")] == [False, True, False]
+        record_validator.validate(summary)
+
     def test_rejects_call_with_both_return_value_and_exception(self, record_validator: Draft7Validator):
         call = {
             "id": "0929f0ce-2701-429e-aa19-30bd99c272db",

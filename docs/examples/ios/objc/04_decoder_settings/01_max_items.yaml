@@ -24,6 +24,6 @@ hookCollections:
       - "-receiveData:"
 
 # Expected events:
-#   -receiveString: value {type: NSString, value: "Wel..."}
-#   -receiveArray:  value {type: NSArray, value: [{type: NSString, value: "alp..."}, {type: NSString, value: "bet..."}, "[truncated at 2]"]}
-#   -receiveData:   value {type: NSData, value: "fro..."}
+#   -receiveString: {type: id, objectClass: NSString, value: "Wel..."}
+#   -receiveArray:  {type: id, objectClass: NSArray, value: [{type: NSString, value: "alp..."}, {type: NSString, value: "bet..."}, "[truncated at 2]"]}
+#   -receiveData:   {type: id, objectClass: NSData, value: "fro..."}

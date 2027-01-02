@@ -20,5 +20,5 @@ hookCollections:
       - shouldOverrideUrlLoading
 
 # Expected events:
-#   shouldOverrideUrlLoading: javaClass "org.owasp.mastestapp.AppWebViewClient", url "https://mas.owasp.org/",
-#                             returnValue false
+#   shouldOverrideUrlLoading: javaClass "android.webkit.WebViewClient", objectClass "org.owasp.mastestapp.AppWebViewClient",
+#                             url "https://mas.owasp.org/", returnValue false

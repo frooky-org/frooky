@@ -26,6 +26,7 @@ const withHooks = (method: Java.Method, filters: CallerFilter[], run: RunWithHoo
 
 function hookOf(method: Java.Method, { callerFilter, inheritedBy }: RecordedCalls): JavaHook {
   return {
+    hookedClass: String((inheritedBy?.[0] ?? method.holder).$className),
     method,
     methodName: method.methodName,
     methodType: method.type === Java.MethodType.Static ? "static" : "instance",

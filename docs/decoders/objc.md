@@ -22,16 +22,18 @@ hooks:
   - "-setObject:forKey:"
 ```
 
-In the event, each object has the type that the method declares, and in its `value` the class that it really has:
+In the event, each object has the `type` that the method declares, and as [`objectClass`](../output.md#common-event-fields) the class that it really has:
 
 ```json
 {
   "argsIn": [
-    { "type": "id", "value": { "type": "NSString", "value": "alice" } },
-    { "type": "id", "value": { "type": "NSString", "value": "username" } }
+    { "type": "id", "objectClass": "NSString", "value": "alice" },
+    { "type": "id", "objectClass": "NSString", "value": "username" }
   ]
 }
 ```
+
+An `NSString *` has no `objectClass`, as the declared type says the class already. A private class has the name of its public superclass, so you see `NSString` and not `__NSCFString`.
 
 You don't have to declare the types of objects. **Declare a type in `params` for these values,** as the method doesn't say what they are. The name of the type is enough, because frooky knows what it means:
 

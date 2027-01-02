@@ -31,8 +31,8 @@ hookCollections:
           - [NSError **, error, { direction: out }]
 
 # Expected events:
-#   -fillSecret: argsOut [{type: NSError **, name: error, value: {type: NSError,
-#                value: 'Error Domain=org.owasp.mastestapp Code=42 "no secret" UserInfo={NSLocalizedDescription=no secret}'}}],
+#   -fillSecret: argsOut [{type: NSError **, name: error, objectClass: NSError,
+#                value: 'Error Domain=org.owasp.mastestapp Code=42 "no secret" UserInfo={NSLocalizedDescription=no secret}'}],
 #                returnValue {type: BOOL, value: false}
 #   -writeToFile:...: argsIn path ".../tmp/frooky.txt", useAuxiliaryFile false, enc 4 (UTF-8), argsOut error null,
 #                returnValue {type: BOOL, value: true}

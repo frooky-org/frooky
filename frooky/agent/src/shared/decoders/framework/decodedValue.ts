@@ -7,13 +7,14 @@ import type {
 
 export type { DecodedErrno, DecodedException };
 
-// Before serialization, `value` and `originalValue` can hold `TypedValue` or Frida 64-bit integer wrappers.
-export type DecodedValue = Omit<OutputDecodedValue, "value" | "originalValue"> & {
+// Before serialization, `value` and `originalValue` can hold `TypedValue` or Frida 64-bit integer wrappers. An event shows the type of a
+// `TypedValue` in `value` as `objectClass`, see `withObjectClass()`.
+export type DecodedValue = Omit<OutputDecodedValue, "value" | "originalValue" | "objectClass"> & {
   originalValue?: any;
   value?: any;
 };
 
-export type DecodedReturnValue = Omit<OutputDecodedReturnValue, "value" | "originalValue"> & {
+export type DecodedReturnValue = Omit<OutputDecodedReturnValue, "value" | "originalValue" | "objectClass"> & {
   originalValue?: any;
   value?: any;
 };
@@ -43,7 +44,8 @@ export class ObjectId {
 export function decodedValueOf(type: string, name: string | undefined, shown: unknown): DecodedValue {
   if (shown instanceof ObjectId) return { type, name, value: shown.value, objectId: shown.objectId };
   if (!(shown instanceof TypedValue) || shown.objectId === undefined) return { type, name, value: shown };
-  return { type, name, value: new TypedValue(shown.type, shown.value), objectId: shown.objectId };
+  const value = shown instanceof ClassAndIdValue ? new ClassAndIdValue(shown.type, shown.value) : new TypedValue(shown.type, shown.value);
+  return { type, name, value, objectId: shown.objectId };
 }
 
 // A value in a value that names its type. A class, as an object of the app can have the fields `type` and `value` too.
@@ -56,7 +58,23 @@ export class TypedValue implements DecodedValue {
   ) {}
 }
 
-export function withType(type: string, decoded: unknown): TypedValue {
-  if (!(decoded instanceof ObjectId)) return new TypedValue(type, decoded);
-  return Object.assign(new TypedValue(type, decoded.value), { objectId: decoded.objectId });
+// An object as frooky writes it if its class has no text, e.g. `com.example.Session@75da55a`. A class of its own, as the app can have a
+// string that looks the same.
+export class ClassAndIdValue extends TypedValue {}
+
+export function withType(type: string, decoded: unknown, isClassAndId = false): TypedValue {
+  const Value = isClassAndId ? ClassAndIdValue : TypedValue;
+  if (!(decoded instanceof ObjectId)) return new Value(type, decoded);
+  return Object.assign(new Value(type, decoded.value), { objectId: decoded.objectId });
+}
+
+// An argument or a return value as an event shows it. What `set` replaced can be of another class than the value, so it keeps its own.
+export function withObjectClass<T extends DecodedValue>(decoded: T): T & { objectClass?: string } {
+  const { value: typed } = decoded;
+  if (!(typed instanceof TypedValue)) return decoded;
+  const { type, name, originalValue } = decoded;
+  const objectClass = typed instanceof ClassAndIdValue ? undefined : typed.type;
+  // For the order of the fields.
+  const first = { type, name, originalValue, objectClass };
+  return { ...first, ...decoded, value: typed.value };
 }

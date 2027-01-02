@@ -3,7 +3,7 @@ import { HookEvent } from "../../../shared/event/hookEvent";
 import type { ObjcCallTarget, ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { HookStackTrace } from "../../../shared/platformStackTrace";
 import type { ObjcHook } from "./objcHook";
-import { describeObjcHook, objcMethodName } from "./objcHook";
+import { describeObjcHook, implementingClassOf, objcMethodName } from "./objcHook";
 
 export class ObjcHookEvent extends HookEvent {
   declare protected readonly hook: ObjcHook;
@@ -36,20 +36,17 @@ export class ObjcHookEvent extends HookEvent {
     return this.matchedClass;
   }
 
-  get declaringClass(): string | undefined {
-    return this.hook.declaringClass;
-  }
-
   get method(): string {
     return objcMethodName(this.hook);
   }
 
   protected override targetFields(): ObjcCallTarget {
-    return { objcClass: this.objcClass, declaringClass: this.declaringClass, method: this.method };
+    return { objcClass: this.objcClass, method: this.method };
   }
 
+  // With the class that has the code, which tells the hooks of a protocol apart.
   static targetOf(hook: ObjcHook): ObjcHookTarget {
-    return new ObjcHookEvent(hook, undefined).targetFields();
+    return { objcClass: hook.objcClass, implementingClass: implementingClassOf(hook), method: objcMethodName(hook) };
   }
 
   override describeTarget(): string {

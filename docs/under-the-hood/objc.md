@@ -258,7 +258,7 @@ Most structs that are passed by value have no address. Their fields are in regis
 
 The declared type of an object says little. It is `id`, or a public class such as `NSString`, while the object is of a private subclass, e.g. `__NSCFString`. So frooky takes the class from the object itself, and goes up through its superclasses.
 
-The first one that is in the [registry](./decoders.md#registries), here `NSString`, says how to read the object. The event names this class if it isn't the declared one.
+The first one that is in the [registry](./decoders.md#registries), here `NSString`, says how to read the object. The event names this class as `objectClass` if it isn't the declared one.
 
 - **If none is in the registry,** the event has the first name that isn't private, e.g. `NSNotification` for `NSConcreteNotification`. A class of the app always has its own name, also one such as `_Session`.
 - **A Swift class** that is nested, private or generic only has a mangled name in the runtime, e.g. `_TtCV5MyApp7WebView11Coordinator`. If it belongs to the app, the event has its name in Swift, `MyApp.WebView.Coordinator`. One of iOS counts as private, so the event names a superclass.

@@ -194,6 +194,13 @@ def test_changes_of_values_counts_and_states():
     ]
 
 
+def test_the_hooks_of_an_interface_are_told_apart_by_the_class_that_has_the_code():
+    def states(**state_of: str):
+        return fields_of([], [{"javaClass": "a.Store", "implementingClass": f"a.{name}", "method": "save", "state": state} for name, state in state_of.items()])
+
+    assert changes(states(File="hooked", Cache="hooked"), states(File="hooked", Cache="skipped"), set()) == ["a.Store save: state of the hook in a.Cache", "  - hooked", "  + skipped"]
+
+
 def test_the_name_of_a_field_that_differs_in_every_run_is_compared():
     before, now = fields(call(hashCode="a", argsIn=[{"address": "0x1"}])), fields(call(objectId="b", argsIn=[{"address": "0x2"}]))
     assert changed_names(before, now, set()) == {"- hashCode", "+ objectId"}

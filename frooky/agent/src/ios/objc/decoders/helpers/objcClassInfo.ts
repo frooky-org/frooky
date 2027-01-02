@@ -151,7 +151,7 @@ function swiftNameOf(mangledName: string): string {
 
 // The runtime names a Swift class that is nested, private or generic by its mangled name, e.g. `_TtCV5MyApp7WebView11Coordinator`.
 // Such a class of iOS is private. The name that is shown is the last one, as isNamedBy() compares positions.
-function namesOfClass(cls: NativePointer): string[] {
+export function namesOfClass(cls: NativePointer): string[] {
   const name = nameOfClass(cls);
   return name.startsWith("_Tt") && isAppClass(cls) ? [name, swiftNameOf(name)] : [name];
 }

@@ -36,5 +36,5 @@ hookCollections:
 #   SecretKeySpec.$init: objectId "75da55a", argsIn [{type: "byte[]", name: key, value: "0x000102030405060708090a0b0c0d0e0f"},
 #                        {type: java.lang.String, name: algorithm, value: "AES"}]
 #   Cipher.init:         objectId "8dd038b" (the cipher), argsIn [{name: opmode, value: "ENCRYPT_MODE"},
-#                        {type: java.security.Key, name: key, value: {type: javax.crypto.spec.SecretKeySpec, value: {algorithm: "AES", ...}}, objectId: "75da55a"},
-#                        {name: params, value: {type: javax.crypto.spec.GCMParameterSpec, ...}}]
+#                        {type: java.security.Key, name: key, objectClass: javax.crypto.spec.SecretKeySpec, value: {algorithm: "AES", ...}, objectId: "75da55a"},
+#                        {name: params, objectClass: javax.crypto.spec.GCMParameterSpec, ...}]

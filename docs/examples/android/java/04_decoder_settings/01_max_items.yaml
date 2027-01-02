@@ -35,4 +35,4 @@ hookCollections:
 # Expected values (argsIn):
 #   setCipherSuites: cipherSuites ["TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "[truncated at 2]"]
 #   putString:       key "token", value "abc..."
-#   putStringSet:    key "roles", values {type: java.util.LinkedHashSet, value: [{type: java.lang.String, value: "admin"}, {type: java.lang.String, value: "dev"}, "[truncated at 2]"]}
+#   putStringSet:    key "roles", values {objectClass: java.util.LinkedHashSet, value: [{type: java.lang.String, value: "admin"}, {type: java.lang.String, value: "dev"}, "[truncated at 2]"]}

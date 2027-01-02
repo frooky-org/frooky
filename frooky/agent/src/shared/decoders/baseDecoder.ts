@@ -23,6 +23,8 @@ export abstract class BaseDecoder<TValue = any> {
 
   // Whether decode() returns what an event can have as it is, so that frooky doesn't look for bytes, pointers and objects in it.
   readonly returnsEventValue: boolean = false;
+  // Whether what decode() returns names the class of the object already, so that the event doesn't name it again.
+  readonly returnsClassAndId: boolean = false;
 
   protected readonly type: string;
   protected readonly converter: BaseValueConverter<any>;

@@ -30,10 +30,10 @@ export class InheritingClasses {
 }
 
 export interface ObjcHook extends Hook {
-  // For a method that several classes of a pattern inherit, the pattern.
+  // The class or the protocol of the hook file, or the pattern for a method that several classes of it inherit.
   objcClass: string;
-  // The superclass that implements the method, if `objcClass` only inherits it.
-  declaringClass?: string;
+  // The names of the class that has the code, the readable one last.
+  implementingNames: readonly string[];
   inheriting?: InheritingClasses;
   selector: string;
   methodType: ObjcMethodType;
@@ -58,6 +58,12 @@ export function objcMethodName(hook: ObjcHook): string {
   return `${signOf(hook)}${hook.selector}`;
 }
 
+// The class that has the code, if it isn't the one of the hook file.
+export const implementingClassOf = ({ implementingNames, objcClass }: ObjcHook): string | undefined =>
+  implementingNames.includes(objcClass) ? undefined : implementingNames.at(-1);
+
+// The hooks of a protocol only differ in the class with the code.
 export function describeObjcHook(hook: ObjcHook): string {
-  return `${signOf(hook)}[${hook.objcClass} ${hook.selector}]`;
+  const implementingClass = implementingClassOf(hook);
+  return `${signOf(hook)}[${hook.objcClass} ${hook.selector}]${implementingClass === undefined ? "" : ` (in ${implementingClass})`}`;
 }

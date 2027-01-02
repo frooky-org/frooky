@@ -148,38 +148,38 @@ describe("resolveObjcMethods()", () => {
     it("is the method of every class that implements it, also an inherited one", () => {
       expect(resolveAll("-save")).toEqual([
         `- save of Cache for TokenCache as ${NAME}`,
-        "- save of SecureCache as SecureCache",
-        "- save of TokenFile as TokenFile",
+        `- save of SecureCache as ${NAME}`,
+        `- save of TokenFile as ${NAME}`,
       ]);
-      expect(resolveAll("+shared")).toEqual(["+ shared of TokenFile as TokenFile"]);
+      expect(resolveAll("+shared")).toEqual([`+ shared of TokenFile as ${NAME}`]);
     });
 
     it("is nothing in a class without an optional method", () => {
-      expect(resolveAll("-refresh")).toEqual(["- refresh of TokenFile as TokenFile"]);
+      expect(resolveAll("-refresh")).toEqual([`- refresh of TokenFile as ${NAME}`]);
       expect(resolveAll("-refresh", [], [TokenCache, SecureCache])).toEqual([]);
     });
 
     it("can be a method that only the classes have, but a pattern only matches what the protocol declares", () => {
-      expect(resolveAll("-encrypt")).toEqual(["- encrypt of SecureCache as SecureCache"]);
+      expect(resolveAll("-encrypt")).toEqual([`- encrypt of SecureCache as ${NAME}`]);
       expect(resolveAll("*")).toEqual([
-        "+ shared of TokenFile as TokenFile",
-        "- refresh of TokenFile as TokenFile",
+        `+ shared of TokenFile as ${NAME}`,
+        `- refresh of TokenFile as ${NAME}`,
         `- save of Cache for TokenCache as ${NAME}`,
-        "- save of SecureCache as SecureCache",
-        "- save of TokenFile as TokenFile",
+        `- save of SecureCache as ${NAME}`,
+        `- save of TokenFile as ${NAME}`,
       ]);
-      expect(resolveAll("-re*")).toEqual(["- refresh of TokenFile as TokenFile"]);
+      expect(resolveAll("-re*")).toEqual([`- refresh of TokenFile as ${NAME}`]);
     });
 
     it("is also the method of the class with the same name", () => {
       const Named = register(NAME, ObjC.classes.NSObject, "- save", "- path");
 
-      expect(resolveAll("-save", [Named], [TokenFile])).toEqual([`- save of ${NAME} as ${NAME}`, "- save of TokenFile as TokenFile"]);
+      expect(resolveAll("-save", [Named], [TokenFile])).toEqual([`- save of ${NAME} as ${NAME}`, `- save of TokenFile as ${NAME}`]);
       expect(resolveAll("-*", [Named], [TokenFile])).toEqual([
-        "- path of FrookyResolverStore as FrookyResolverStore",
-        "- refresh of TokenFile as TokenFile",
-        "- save of FrookyResolverStore as FrookyResolverStore",
-        "- save of TokenFile as TokenFile",
+        `- path of ${NAME} as ${NAME}`,
+        `- refresh of TokenFile as ${NAME}`,
+        `- save of ${NAME} as ${NAME}`,
+        `- save of TokenFile as ${NAME}`,
       ]);
     });
   });

@@ -23,5 +23,5 @@ hookCollections:
       - ["-receiveData:", { byteFormat: auto }]
 
 # Expected events:
-#   -receiveData: (byteFormat: hex):  argsIn and returnValue {type: id, value: {type: NSData, value: "0x66726f6f6b79"}}
-#   -receiveData: (byteFormat: auto): argsIn and returnValue {type: id, value: {type: NSData, value: "frooky"}}
+#   -receiveData: (byteFormat: hex):  argsIn and returnValue {type: id, objectClass: NSData, value: "0x66726f6f6b79"}
+#   -receiveData: (byteFormat: auto): argsIn and returnValue {type: id, objectClass: NSData, value: "frooky"}

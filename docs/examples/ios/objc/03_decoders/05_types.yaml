@@ -40,9 +40,9 @@ hookCollections:
 
 # Expected events:
 #   -receiveData:       argsIn [{type: NSData *, name: data, value: "0x66726f6f6b79"}],
-#                       returnValue {type: id, value: {type: NSData, value: "0x66726f6f6b79"}}
+#                       returnValue {type: id, objectClass: NSData, value: "0x66726f6f6b79"}
 #   -receiveArray:      value [{type: NSString, value: "alp..."}, {type: NSString, value: "bet..."}, {type: NSString, value: "gam..."}]
 #   -receiveDictionary: value {user: {type: NSString, value: "adm..."}, roles: {type: NSArray, value: [{type: NSString, value: "rea..."}, ...]},
 #                       limits: {type: NSDictionary, value: {max: {type: NSNumber, value: 3}}}}
 #   -receiveString:     argsIn [{type: NSString *, name: text, value: "Welcome OWASP MASCon"}],
-#                       returnValue {type: id, value: {type: NSString, value: "Wel..."}}
+#                       returnValue {type: id, objectClass: NSString, value: "Wel..."}

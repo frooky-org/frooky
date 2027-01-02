@@ -31,7 +31,8 @@ import type { BaseValueConverter } from "./valueConverter";
 
 // About the type `forType` or, without it, about this one value.
 type Source = { origin: "hookFile" | "registry"; forType?: string; settings: ValueSettings };
-type Candidate<T> = { name: string; decode: (value: T, settings: DecodeSettings) => unknown; showsType: boolean };
+type DecodeCall<T> = { decode: (value: T, settings: DecodeSettings) => unknown; isClassAndId?: boolean };
+type Candidate<T> = DecodeCall<T> & { name: string; showsType: boolean };
 
 const loggedChoices = new Set<string>();
 
@@ -60,9 +61,10 @@ function settingsFrom(sources: readonly Source[], around: InheritedLimits): Inhe
 }
 
 // The decoders of all languages need nothing around decode(), which matters for the elements of a list.
-function decodeOf(decoder: BaseDecoder): Candidate<any>["decode"] {
-  if (decoder.returnsEventValue && decoder.run === BaseDecoder.prototype.run) return decoder.decode.bind(decoder);
-  return (value, settings) => decoder.run(value, settings);
+function callOf(decoder: BaseDecoder): DecodeCall<any> {
+  const { returnsClassAndId: isClassAndId } = decoder;
+  if (decoder.returnsEventValue && decoder.run === BaseDecoder.prototype.run) return { decode: decoder.decode.bind(decoder), isClassAndId };
+  return { decode: (value, settings) => decoder.run(value, settings), isClassAndId };
 }
 
 function nth<V>(values: Iterable<V>, index: number): V | undefined {
@@ -208,12 +210,12 @@ export abstract class BaseDecoderResolver<T> {
       }
       const decodeSettings = slicedLimits;
       for (let i = 0; ; i++) {
-        const { name, decode, showsType } = (decoders[i] ??= createDecoder(i));
+        const { name, decode, showsType, isClassAndId } = (decoders[i] ??= createDecoder(i));
         try {
           const shown = decode(value, decodeSettings);
           if (shown === undefined) continue;
           const identified = withId ? withId(value, shown, name) : shown;
-          return showsType ? withType(shownType, identified) : identified;
+          return showsType ? withType(shownType, identified, isClassAndId) : identified;
         } catch (e) {
           if (e instanceof SliceError) {
             owner.warnOnce(`The 'slice' of ${owner.describe(type)} can't be used`, e);
@@ -253,8 +255,8 @@ export abstract class BaseDecoderResolver<T> {
     for (const { origin, forType, settings } of sources) {
       if (!settings.decoder) continue;
       const { name } = decoderParts(settings.decoder);
-      const { decode, problem } = this.create(settings.decoder, { ...context, origin, forType: forType ?? type });
-      if (!decode) {
+      const { call, problem } = this.create(settings.decoder, { ...context, origin, forType: forType ?? type });
+      if (!call) {
         this.warnOnce(`Decoder '${name}' doesn't fit ${this.describe(type)}`, problem);
         continue;
       }
@@ -264,7 +266,7 @@ export abstract class BaseDecoderResolver<T> {
         this.logChoiceOf(type, name, source);
       }
       // A decoder that is chosen for this one value says alone what it looks like.
-      yield { name, decode, showsType: hasOtherType && (forType !== undefined || declared === undefined) };
+      yield { ...call, name, showsType: hasOtherType && (forType !== undefined || declared === undefined) };
     }
     // What a rule gives comes first, and the others are for a value that can't be decoded like that.
     for (const choice of new Set<DecoderChoice>([this.ruleFor(type, context.settings).decoder ?? "reference", "reference"])) {
@@ -272,7 +274,7 @@ export abstract class BaseDecoderResolver<T> {
       const decoder = new (this.classOf(choice)!)({ ...context, origin: "rules", options });
       if (!decoder.fits()) continue;
       this.logChoiceOf(type, name);
-      yield { name, decode: decodeOf(decoder), showsType: hasOtherType };
+      yield { ...callOf(decoder), name, showsType: hasOtherType };
     }
     yield { name: "null", decode: () => null, showsType: hasOtherType };
   }
@@ -301,14 +303,14 @@ export abstract class BaseDecoderResolver<T> {
   }
 
   // The decoder of the value or, if it only fits those, of its elements.
-  private create(choice: DecoderChoice, context: DecoderContext<T>): { decode?: Candidate<T>["decode"]; problem?: unknown } {
+  private create(choice: DecoderChoice, context: DecoderContext<T>): { call?: DecodeCall<T>; problem?: unknown } {
     const Decoder = this.classOf(choice);
     if (!Decoder) return { problem: "hooks of this language don't have it" };
     const { options } = decoderParts(choice);
     let problem: unknown;
     try {
       const decoder = new Decoder({ ...context, options });
-      if (decoder.fits()) return { decode: decodeOf(decoder) };
+      if (decoder.fits()) return { call: callOf(decoder) };
     } catch (e) {
       if (e instanceof MissingLengthError) return { problem: e };
       problem = e;
@@ -319,10 +321,10 @@ export abstract class BaseDecoderResolver<T> {
     // What fits an object is only known when its class is.
     if (elementType !== undefined && !this.runtimeType(elementType)) {
       const ofElement = this.create(choice, { ...this.contextOf(elementType, { ...context.settings, slice: undefined }), origin: context.origin });
-      if (!ofElement.decode) return { problem: ofElement.problem ?? problem };
+      if (!ofElement.call) return { problem: ofElement.problem ?? problem };
     }
     const elements = new ElementsDecoder(context, { [context.origin]: { decoder: choice } });
-    return elements.fits() ? { decode: decodeOf(elements), problem } : { problem };
+    return elements.fits() ? { call: callOf(elements), problem } : { problem };
   }
 
   // Only a hook file can choose a decoder that runs code of the app, or an entry for exactly this class, which is only in a build

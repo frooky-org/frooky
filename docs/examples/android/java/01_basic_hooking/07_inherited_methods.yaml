@@ -28,9 +28,7 @@ hookCollections:
       - putString
 
 # Expected events:
-#   put: javaClass "org.owasp.mastestapp.Headers", declaringClass "java.util.HashMap",
-#        argsIn key "Accept", value "application/json"
+#   put: javaClass "org.owasp.mastestapp.Headers", argsIn key "Accept", value "application/json"
 #        (none for other HashMaps)
-#   putString: javaClass "android.os.Bundle", declaringClass "android.os.BaseBundle", argsIn "host" and "mas.owasp.org"
-#        (and "user", "alice")
+#   putString: javaClass "android.os.Bundle", argsIn "host" and "mas.owasp.org" (and "user", "alice")
 

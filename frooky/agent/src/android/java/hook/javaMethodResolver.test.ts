@@ -641,7 +641,7 @@ describe("resolveMethodHooks()", () => {
       const hooks = resolveTypes(classes.map(use), javaHook("containsAll", { javaClass: "java.util.*" }));
 
       expect(targetsOf(hooks)).toEqual([["java.util.AbstractCollection.containsAll", classes]]);
-      expect(hooks![0].classPattern).toBe("java.util.*");
+      expect(hooks![0]).toMatchObject({ hookedClass: "java.util.*", isClassPattern: true });
     });
 
     // Of these, only AbstractMap is abstract. LinkedHashMap has a get() of its own, and inherits size().

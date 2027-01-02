@@ -20,7 +20,13 @@ What is special about the values in [Swift hooks](../hook-declaration.md#swift-h
 
 The symbol of a Swift method has the types of its parameters and its return value, so you don't have to declare them. A type in `params` only [selects the overload](../hook-declaration.md#swift-types).
 
-Where the method only says `Any`, a protocol or a generic parameter, the value says its type. An `[Any]` with the values `5` and `"a"` is:
+Where the method only says `Any`, a protocol or a generic parameter, the value says its type. For example, a method takes a `Shape`, which is a protocol, and the app passes a `Square`. The event then has the type of the value as [`objectClass`](../output.md#common-event-fields):
+
+```json
+{ "type": "MyApp.Shape", "name": "of", "objectClass": "MyApp.Square", "value": { "side": 3 } }
+```
+
+In a list, each value has a `type` of its own. An `[Any]` with the values `5` and `"a"` is:
 
 ```json
 [

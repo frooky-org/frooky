@@ -161,21 +161,6 @@ class TestFormatHookEvent:
         assert "objectClass:" not in "\n".join(lines)
         assert of_a_subclass[4:6] == ["│ objectId:     c437358", "│ objectClass:  org.owasp.mastestapp.MastgChild"]
 
-    def test_inherited_method_prints_the_declaring_class_below_the_hooked_class(self):
-        hook = {
-            "type": "call",
-            "kind": "java",
-            "timestamp": "t",
-            "javaClass": "org.owasp.mastestapp.Headers",
-            "declaringClass": "java.util.HashMap",
-            "method": "put",
-            "argsIn": [],
-        }
-
-        lines = _plain(format_hook_event(hook))
-
-        assert lines[2:5] == ["│ class:        org.owasp.mastestapp.Headers", "│ declared in:  java.util.HashMap", "│ method:       put()"]
-
     def test_call_that_threw_prints_its_exception_and_no_return_value(self):
         hook = {
             "type": "call",
@@ -191,11 +176,6 @@ class TestFormatHookEvent:
 
         assert "│ throws:       java.lang.ClassNotFoundException: com.example.Missing" in out
         assert "returns" not in out
-
-    def test_method_of_the_hooked_class_prints_no_declaring_class(self):
-        hook = {"type": "call", "kind": "java", "timestamp": "t", "javaClass": "C", "method": "m", "argsIn": []}
-
-        assert "declared in:" not in "\n".join(_plain(format_hook_event(hook)))
 
     def test_hook_without_address_and_object_id_prints_neither(self):
         hook = {"type": "call", "kind": "java", "timestamp": "t", "javaClass": "C", "method": "m", "argsIn": []}
@@ -236,6 +216,14 @@ class TestFormatHookEvent:
         start = lines.index("│ arguments in:")
         assert lines[start + 1 : start + 4] == ["│     java.security.Key key", "│       'javax.crypto.spec.SecretKeySpec'", "│       objectId: 1f2e3d4"]
         assert lines[lines.index("│ returns:") + 1 :][:3] == ["│     C", "│       'C'", "│       objectId: c437358"]
+
+    def test_class_of_a_value_is_printed_below_it_and_an_original_value_without_its_class(self):
+        changed = {"type": "a.Key", "originalValue": {"type": "a.Old", "value": "old"}, "objectClass": "a.New", "value": "new", "objectId": "1f2e3d4"}
+        hook = {"type": "call", "kind": "java", "javaClass": "C", "method": "m", "returnValue": changed}
+
+        lines = _plain(format_hook_event(hook))
+
+        assert lines[lines.index("│ returns:") + 1 :][:5] == ["│     a.Key", "│       'old'", "│       set: 'new'", "│       objectClass: a.New", "│       objectId: 1f2e3d4"]
 
     def test_errno_without_a_name_is_printed_as_its_number(self):
         errno = {"number": 9999, "name": None, "message": "Unknown error 9999"}

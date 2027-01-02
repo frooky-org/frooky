@@ -21,4 +21,4 @@ hookCollections:
 
 # Expected events:
 #   -receiveString:  objcClass MastgObjcTest, argsIn value "Welcome OWASP MASCon"
-#   -receiveString:  objcClass MastgObjcChild, argsIn value "child", returnValue "CHILD"
+#   -receiveString:  objcClass MastgObjcTest, objectClass MastgObjcChild, argsIn value "child", returnValue "CHILD"

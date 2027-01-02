@@ -22,4 +22,4 @@ hookCollections:
 # Expected events:
 #   encode(to:): 55 events with swiftType MASTestApp.DemoResult and 55 with MASTestApp.Status, a field of it, as the app
 #                encodes its results again after each one. Without a symbol, argsIn [{type: Swift.Encoder, name: to,
-#                value: {type: Foundation.__JSONEncoder, value: {...}}}]
+#                objectClass: Foundation.__JSONEncoder, value: {...}}]

@@ -1,5 +1,5 @@
 import type { DecodedValue } from "../../../shared/decoders/framework/decodedValue";
-import { ObjectId, TypedValue } from "../../../shared/decoders/framework/decodedValue";
+import { ObjectId, TypedValue, withObjectClass } from "../../../shared/decoders/framework/decodedValue";
 import { toJavaTypeName } from "../../../shared/input/inputJavaNames";
 import { addEntry } from "../../../shared/utils";
 
@@ -14,11 +14,18 @@ function withJavaTypes(value: unknown): unknown {
   return result;
 }
 
-export function toJavaOutput(decoded: DecodedValue): DecodedValue {
+// Of a value in another one, which names its own type.
+function toJavaOutput(decoded: DecodedValue): DecodedValue {
   return {
     ...decoded,
     type: toJavaTypeName(decoded.type),
     ...("originalValue" in decoded && { originalValue: withJavaTypes(decoded.originalValue) }),
     value: withJavaTypes(decoded.value),
   };
+}
+
+// Of an argument or a return value.
+export function toJavaEventValue<T extends DecodedValue>(decoded: T): T {
+  const shown = withObjectClass(decoded);
+  return { ...toJavaOutput(shown), ...(shown.objectClass !== undefined && { objectClass: toJavaTypeName(shown.objectClass) }) } as T;
 }

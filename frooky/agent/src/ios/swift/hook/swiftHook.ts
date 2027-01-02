@@ -19,16 +19,20 @@ import {
 } from "../swiftBridgeWorkarounds";
 import type { SwiftMethodSignature } from "../swiftMethodDeclaration";
 import { withoutOrigin } from "../swiftMethodDeclaration";
+import { withoutGenericArgs } from "../../objc/decoders/helpers/objcObjects";
 import { nameOfType } from "../decoders/helpers/swiftMetadata";
 import { seedFrozenSdkTypes } from "../swiftRuntimeTypes";
-import type { SwiftReceivers, SwiftWitnessReceiver } from "./swiftReceivers";
+import type { SwiftReceivers, SwiftTypeReceiver } from "./swiftReceivers";
 import type { SwiftSameHookCalls } from "./swiftSameHookCalls";
 
 export interface SwiftHook extends Hook {
-  // For a method that several types only inherit, the pattern or the protocol of the hook file.
+  // The type or the protocol of the hook file, or the pattern for a method that several types of it inherit.
   swiftType: string;
   swiftKind: SwiftTypeKind;
-  // The type that has the code: `swiftType`, or a superclass or a protocol of it.
+  // The type whose method it is: `swiftType`, one below it, or a superclass or a protocol of it.
+  implementingType: string;
+  implementingKind: SwiftTypeKind;
+  // The type that has the code: `implementingType`, or the protocol for the calls through it.
   codeType: string;
   // Whether it runs on an object, which is in x20.
   hasObject: boolean;
@@ -38,7 +42,9 @@ export interface SwiftHook extends Hook {
   isTypePattern?: boolean;
   protocolCode?: ProtocolCode;
   // Of a function that only the protocol has a name for, which is then also the one of `mangledSymbol`.
-  witnessReceiver?: SwiftWitnessReceiver;
+  witnessReceiver?: SwiftTypeReceiver;
+  // Of a `static` or `class` method of a class: the class that it is called on, in x20.
+  classReceiver?: SwiftTypeReceiver;
   methodName: string;
   methodType: MethodType;
   methodSymbol: string;
@@ -60,9 +66,20 @@ export function formatSwiftMethodSelector(methodName: string, argLabels: readonl
   return `${methodName}(${labels})`;
 }
 
+// The type that has the code, if it isn't the one of the hook file.
+export const implementingClassOf = ({ swiftType, implementingType }: SwiftHook): string | undefined =>
+  implementingType === swiftType ? undefined : implementingType;
+
+// The hooks of a protocol only differ in the type with the code.
 export function describeSwiftHook(hook: SwiftHook): string {
-  return `${hook.swiftType}.${formatSwiftMethodSelector(hook.methodName, hook.argLabels)}`;
+  const implementingClass = implementingClassOf(hook);
+  const target = `${hook.swiftType}.${formatSwiftMethodSelector(hook.methodName, hook.argLabels)}`;
+  return implementingClass === undefined ? target : `${target} (in ${implementingClass})`;
 }
+
+// The type arguments of a call don't make it another type.
+export const isSameSwiftType = (type: string, other: string): boolean =>
+  type === other || ((type.includes("<") || other.includes("<")) && withoutGenericArgs(type) === withoutGenericArgs(other));
 
 export type SwiftAttachCallbacks = {
   onEnter?: (this: InvocationContext, args: unknown[]) => void;

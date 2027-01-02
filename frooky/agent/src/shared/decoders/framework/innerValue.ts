@@ -151,14 +151,12 @@ export class InnerValues {
       if (typeof result === "function") throw new Error("decode() returned a function");
       return typeof result === "bigint" ? exactInteger(result) : result;
     }
-    if (result instanceof InnerValue) {
-      const decoded = result.decodeAt(depth);
-      // The type of the whole value is already in the event.
-      return depth === 0 && decoded instanceof TypedValue ? decoded.value : decoded;
-    }
+    // The type of the whole value is already in the event.
+    const withoutOuterType = (decoded: unknown) => (depth === 0 && decoded instanceof TypedValue ? decoded.value : decoded);
+    if (result instanceof InnerValue) return withoutOuterType(result.decodeAt(depth));
     if (Object.getPrototypeOf(result) !== Object.prototype) {
       const object = this.context.resolver.objectOfBridge(result);
-      if (object) return this.placeOf(object.type).decoderAt(depth)(object.value);
+      if (object) return withoutOuterType(this.placeOf(object.type).decoderAt(depth)(object.value));
       if (!Array.isArray(result)) return this.specialValue(result);
     }
     const limits = this.limitsAt(depth);

@@ -192,6 +192,7 @@ not found          -       -         -  libc.so!nope                            
 | Filtered  | Calls that a `callerFilter`, `argFilter` or `returnFilter` dropped, calls of an [inherited method](./hook-declaration.md#inherited-methods) on objects of other classes, and [inner calls](./event-filters.md#overview) of a recorded one. They cost time too |
 | Target    | The hooked method or function, or the declaration that waits or wasn't found                                                                                                                                                                                  |
 
+- **`(in <class>)`**: the class with the code of the method, if it is another one than in the hook file, e.g. `javax.net.ssl.X509TrustManager.checkServerTrusted (in com.example.TrustAll)`. Each implementation of an interface has its own row.
 - **`via <pattern>`**: the wildcard pattern that matched. Every matched method or function has its own row.
 - **`also hooked`**: another declaration hooks the same function or overload, e.g. `also hooked via SSL_*` or `also hooked: 2 of 3 overloads via com.example.*.b*`. Its calls are in the output more than once, unless both record them in the [same way](./output.md#hookfiles). `also hooked as libc.so!memmove` is the same function under another name.
 

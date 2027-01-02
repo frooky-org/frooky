@@ -36,7 +36,7 @@ import { compileNamePattern } from "../../../shared/namePattern";
 import { isInApp } from "../../appBundle";
 import { unwatchExceptions, watchExceptions } from "../../iosExceptions";
 import type { ClassInfo } from "../decoders/helpers/objcClassInfo";
-import { infoOfClass, knownClassOf, nameOfClass } from "../decoders/helpers/objcClassInfo";
+import { infoOfClass, knownClassOf, nameOfClass, namesOfClass } from "../decoders/helpers/objcClassInfo";
 import { loadedClasses } from "../../loadedClasses";
 import { lookUpTypes } from "../../typeLookup";
 import { ObjcDecoderResolver } from "../decoders/framework/objcDecoderResolver";
@@ -356,8 +356,8 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
 
     return {
       objcClass,
+      implementingNames: namesOfClass(holder),
       ...(inheritedBy && {
-        declaringClass: holderName,
         inheriting: new InheritingClasses(new Set(inheritedBy), isPattern ? compileNamePattern(declaration.objcClass) : undefined),
       }),
       selector,
@@ -806,12 +806,11 @@ export class ObjcHookManager extends HookManager<ObjcHookDeclaration, ObjcHook, 
     returnValue: DecodedValue | undefined,
     exception?: DecodedException,
   ): void {
-    const isInstance = hook.methodType === "instance";
-    const objectId = isInstance ? String(self) : undefined;
+    const objectId = hook.methodType === "instance" ? String(self) : undefined;
     const returned = hook.encodedReturnType === "void" && exception === undefined ? VOID_RETURN_VALUE : returnValue;
     const matchedClass = hook.inheriting?.pattern ? hook.inheriting.nameFor(receiver) : undefined;
-    const isOtherClass = isInstance && !receiver.names.includes(matchedClass ?? hook.objcClass);
-    const objectClass = isOtherClass ? receiver.names.at(-1) : undefined;
+    // A class method is called on the class itself.
+    const objectClass = receiver.names.includes(matchedClass ?? hook.objcClass) ? undefined : receiver.names.at(-1);
     this.frookyAgent.addEventToLog(new ObjcHookEvent(hook, objectId, decodedArgs, returned, stackTrace, exception, matchedClass, objectClass), hook);
   }
 }

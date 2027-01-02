@@ -68,7 +68,7 @@ export function ruleFor(type: string): TypeRule<any> {
   return {
     decoder: hasOwnText(type) ? "string" : "reference",
     text: toText,
-    reference: (value) => identity(value).value,
+    classAndId: (value) => String(identity(value).value),
     identity,
   };
 }

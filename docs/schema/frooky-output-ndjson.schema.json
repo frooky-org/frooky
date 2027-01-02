@@ -325,9 +325,9 @@
           "type": "string",
           "description": "Hooked Java or Kotlin class (or pattern if not yet resolved, or if several classes inherit the method)."
         },
-        "declaringClass": {
+        "implementingClass": {
           "type": "string",
-          "description": "Superclass that declares the method, only when hooked as an inherited method on a subclass."
+          "description": "Class that has the code, only if it isn't `javaClass`. It tells the hooks of an interface apart."
         },
         "method": {
           "type": "string",
@@ -502,11 +502,11 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Hooked Objective-C class (or pattern or protocol if not yet resolved, or if several classes inherit the method)."
+          "description": "Hooked Objective-C class or protocol (or pattern if not yet resolved, or if several classes inherit the method)."
         },
-        "declaringClass": {
+        "implementingClass": {
           "type": "string",
-          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+          "description": "Class that has the code, only if it isn't `objcClass`. It tells the hooks of a protocol apart."
         },
         "method": {
           "type": "string",
@@ -566,13 +566,13 @@
           "type": "string",
           "description": "Swift type name (or pattern if not yet resolved, or if several classes inherit the method)."
         },
-        "declaringClass": {
+        "implementingClass": {
           "type": "string",
-          "description": "Superclass or protocol that has the code of the method, only when hooked on a type that inherits it."
+          "description": "Type or protocol that has the code, only if it isn't `swiftType`. It tells the hooks of a protocol apart."
         },
         "swiftKind": {
           "$ref": "#/definitions/SwiftTypeKind",
-          "description": "Whether the Swift type is a `class`, `struct`, `enum` or `protocol` (present once installed)."
+          "description": "Whether `swiftType` is a `class`, `struct`, `enum` or `protocol` (present once installed)."
         },
         "method": {
           "type": "string",
@@ -672,11 +672,7 @@
       "properties": {
         "javaClass": {
           "type": "string",
-          "description": "Java or Kotlin class whose code ran, e.g. one that implements the interface in the hook file. For an inherited method the class in the hook file, or with a pattern the class of the object."
-        },
-        "declaringClass": {
-          "type": "string",
-          "description": "Superclass that declares the method, only when hooked as an inherited method on a subclass."
+          "description": "Java or Kotlin class or interface in the hook file, or with a pattern one that it matches."
         },
         "method": {
           "type": "string",
@@ -743,7 +739,7 @@
         },
         "objectClass": {
           "type": "string",
-          "description": "The class of the object, only if it isn't `javaClass`, e.g. a subclass that inherits the method."
+          "description": "The class of the object, only if it isn't `javaClass`, e.g. one that implements the interface, or a subclass."
         }
       },
       "required": [
@@ -777,7 +773,11 @@
         },
         "originalValue": {
           "$ref": "#/definitions/JsonValue",
-          "description": "Value that `set` replaced, when `set` modified this argument or return value."
+          "description": "Value that `set` replaced, when `set` modified this argument or return value. If its class isn't `type`, an object with the class as `type` and the `value`."
+        },
+        "objectClass": {
+          "type": "string",
+          "description": "Class of the object, only if it isn't `type` and if `value` doesn't name it, as in `com.example.Session@75da55a`."
         },
         "value": {
           "$ref": "#/definitions/JsonValue",
@@ -824,7 +824,11 @@
         },
         "originalValue": {
           "$ref": "#/definitions/JsonValue",
-          "description": "Value that `set` replaced, when `set` modified this argument or return value."
+          "description": "Value that `set` replaced, when `set` modified this argument or return value. If its class isn't `type`, an object with the class as `type` and the `value`."
+        },
+        "objectClass": {
+          "type": "string",
+          "description": "Class of the object, only if it isn't `type` and if `value` doesn't name it, as in `com.example.Session@75da55a`."
         },
         "value": {
           "$ref": "#/definitions/JsonValue",
@@ -1042,11 +1046,7 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Objective-C class whose code ran, e.g. a private subclass of `NSData` or one that implements the protocol in the hook file. For an inherited method the class or the protocol in the hook file, or with a pattern the class of the object."
-        },
-        "declaringClass": {
-          "type": "string",
-          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+          "description": "Objective-C class or protocol in the hook file, or with a pattern a class that it matches."
         },
         "method": {
           "type": "string",
@@ -1109,7 +1109,7 @@
         },
         "objectClass": {
           "type": "string",
-          "description": "The class of the object, only if it isn't `objcClass`, e.g. a subclass that inherits the method."
+          "description": "The class of the object, or the class that a class method was called on, only if it isn't `objcClass`, e.g. one that implements the protocol, or a subclass."
         }
       },
       "required": [
@@ -1134,15 +1134,11 @@
       "properties": {
         "swiftType": {
           "type": "string",
-          "description": "Module-qualified name of the Swift type whose code ran, including concrete generic arguments of the call. For an inherited method the type or the protocol in the hook file, or with a pattern the class of the object."
-        },
-        "declaringClass": {
-          "type": "string",
-          "description": "Superclass or protocol that has the code of the method, only when hooked on a type that inherits it."
+          "description": "Module-qualified name of the Swift type or protocol in the hook file, or with a pattern of a type that it matches, including concrete generic arguments of the call."
         },
         "swiftKind": {
           "$ref": "#/definitions/SwiftTypeKind",
-          "description": "Whether the Swift type is a `class`, `struct`, `enum` or `protocol`."
+          "description": "Whether `swiftType` is a `class`, `struct`, `enum` or `protocol`."
         },
         "method": {
           "type": "string",
@@ -1213,7 +1209,7 @@
         },
         "objectClass": {
           "type": "string",
-          "description": "The class of the object, or the type that uses the code of a protocol, only if it isn't `swiftType`, e.g. a subclass that inherits the method."
+          "description": "The type of the object, also of a struct or an enum, or the type that a static method was called on, only if it isn't `swiftType`, e.g. one that implements the protocol, or a subclass."
         }
       },
       "required": [
@@ -1304,9 +1300,9 @@
           "type": "string",
           "description": "Hooked Java or Kotlin class (or pattern if not yet resolved, or if several classes inherit the method)."
         },
-        "declaringClass": {
+        "implementingClass": {
           "type": "string",
-          "description": "Superclass that declares the method, only when hooked as an inherited method on a subclass."
+          "description": "Class that has the code, only if it isn't `javaClass`. It tells the hooks of an interface apart."
         },
         "method": {
           "type": "string",
@@ -1453,11 +1449,11 @@
       "properties": {
         "objcClass": {
           "type": "string",
-          "description": "Hooked Objective-C class (or pattern or protocol if not yet resolved, or if several classes inherit the method)."
+          "description": "Hooked Objective-C class or protocol (or pattern if not yet resolved, or if several classes inherit the method)."
         },
-        "declaringClass": {
+        "implementingClass": {
           "type": "string",
-          "description": "Superclass that implements the method, only when hooked as an inherited method on a subclass."
+          "description": "Class that has the code, only if it isn't `objcClass`. It tells the hooks of a protocol apart."
         },
         "method": {
           "type": "string",
@@ -1515,13 +1511,13 @@
           "type": "string",
           "description": "Swift type name (or pattern if not yet resolved, or if several classes inherit the method)."
         },
-        "declaringClass": {
+        "implementingClass": {
           "type": "string",
-          "description": "Superclass or protocol that has the code of the method, only when hooked on a type that inherits it."
+          "description": "Type or protocol that has the code, only if it isn't `swiftType`. It tells the hooks of a protocol apart."
         },
         "swiftKind": {
           "$ref": "#/definitions/SwiftTypeKind",
-          "description": "Whether the Swift type is a `class`, `struct`, `enum` or `protocol` (present once installed)."
+          "description": "Whether `swiftType` is a `class`, `struct`, `enum` or `protocol` (present once installed)."
         },
         "method": {
           "type": "string",

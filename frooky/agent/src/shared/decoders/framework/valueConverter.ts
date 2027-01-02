@@ -35,8 +35,10 @@ export interface ValueReaders<T> {
   numbers?: (value: T, limit: number, slice?: SliceCounts) => Cut<unknown[]>;
   map?: (value: T, limit: number, visit: VisitEntry<T>) => HasMore | undefined;
   pointee?: (pointer: T, slice?: SliceCounts) => T | Placeholder;
-  // An object by its class and id, or a pointer by its address. Other values have none, e.g. a Swift struct.
+  // A pointer by its address. Other values have none, e.g. a Swift struct.
   reference?: (value: T) => unknown;
+  // An object by its class and id, unless it has a `reference`.
+  classAndId?: (value: T) => string;
   // An `ObjectId`, or what is shown for a value without one.
   identity?: (value: T) => unknown;
 }
@@ -120,7 +122,7 @@ export abstract class BaseValueConverter<T> {
     return this.reader("pointee", "pointee")(pointer, slice);
   }
   toReference(value: T): unknown {
-    return this.reader("reference", "reference")(value);
+    return (this.readers.reference ?? this.reader("classAndId", "reference"))(value);
   }
   toObjectId(value: T): unknown {
     return this.reader("identity", "id")(value);

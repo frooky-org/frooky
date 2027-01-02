@@ -24,4 +24,4 @@ hookCollections:
 # Expected events:
 #   -receiveInt:    returnValue {type: long long, value: 2147483647}
 #   -receiveDouble: none, it returns 3.141592653589793
-#   +makeToken:     returnValue {type: id, value: {type: NSString, value: "tttttttt"}}
+#   +makeToken:     returnValue {type: id, objectClass: NSString, value: "tttttttt"}

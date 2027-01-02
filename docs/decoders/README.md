@@ -83,13 +83,11 @@ hookCollections:
     {
       "type": "android.content.Context",
       "name": "context",
+      "objectClass": "android.app.Application",
       "value": {
-        "type": "android.app.Application",
-        "value": {
-          "flags": ["CONTEXT_CREDENTIAL_PROTECTED_STORAGE"],
-          "packageName": "value_passing_java.frooky.target.app",
-          "userId": 0
-        }
+        "flags": ["CONTEXT_CREDENTIAL_PROTECTED_STORAGE"],
+        "packageName": "value_passing_java.frooky.target.app",
+        "userId": 0
       }
     },
     {
@@ -210,16 +208,14 @@ hooks:
 {
   "type": "java.util.Map",
   "name": "session",
+  "objectClass": "java.util.LinkedHashMap",
   "value": {
-    "type": "java.util.LinkedHashMap",
-    "value": {
-      "id": { "type": "java.lang.Integer", "value": 7 },
-      "user": {
-        "type": "java.util.LinkedHashMap",
-        "value": {
-          "name": { "type": "java.lang.String", "value": "alice" },
-          "roles": { "type": "java.util.ArrayList", "value": "[max depth reached]" }
-        }
+    "id": { "type": "java.lang.Integer", "value": 7 },
+    "user": {
+      "type": "java.util.LinkedHashMap",
+      "value": {
+        "name": { "type": "java.lang.String", "value": "alice" },
+        "roles": { "type": "java.util.ArrayList", "value": "[max depth reached]" }
       }
     }
   }

@@ -25,4 +25,4 @@ hookCollections:
 # Expected events:
 #   -receiveInt: returnValue {type: long long, originalValue: 2147483647, value: 0}
 #   +makeToken:  returnValue {type: id, originalValue: {type: NSString, value: "tttttttt"},
-#                value: {type: NSString, value: "frooky-token"}}
+#                objectClass: NSString, value: "frooky-token"}

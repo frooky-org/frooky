@@ -1,4 +1,5 @@
 import type { DecodedException, DecodedArgs, DecodedReturnValue, DecodedValue } from "../decoders/framework/decodedValue";
+import { withObjectClass } from "../decoders/framework/decodedValue";
 import type { CallRecord, CallTarget, OutputStackTrace } from "../output/frookyOutput";
 import type { Hook, HookKind } from "../hook/hook";
 import type { HookStackTrace } from "../platformStackTrace";
@@ -7,7 +8,7 @@ import { BaseEvent } from "./baseEvent";
 export abstract class HookEvent extends BaseEvent {
   declare stackTrace?: HookStackTrace;
   declare objectId?: string;
-  // The class of the object, if it isn't the one that the event names anyway.
+  // The class that the method was called on, if it isn't the one of the hook file.
   declare objectClass?: string;
   declare argsIn?: DecodedValue[];
   declare argsOut?: DecodedValue[];
@@ -44,9 +45,9 @@ export abstract class HookEvent extends BaseEvent {
     return this.objectClass;
   }
 
-  // Values as shown in events; hook kinds override it to write types in their own syntax.
-  protected outputValues(_fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {
-    return this;
+  // As shown in the event; hook kinds override it to write types in their own syntax.
+  protected outputValue<T extends DecodedValue>(decoded: T, _fridaTypes: boolean): T {
+    return withObjectClass(decoded);
   }
 
   // Distinguishes the targets of a hook whose events don't all have the same one.
@@ -92,7 +93,9 @@ export abstract class HookEvent extends BaseEvent {
   }
 
   private contentText(keepEmptyFields: boolean, fridaTypes: boolean): string {
-    const { argsIn, argsOut, returnValue } = this.outputValues(fridaTypes);
+    const argsIn = this.argsIn?.map((arg) => this.outputValue(arg, fridaTypes));
+    const argsOut = this.argsOut?.map((arg) => this.outputValue(arg, fridaTypes));
+    const returnValue = this.returnValue && this.outputValue(this.returnValue, fridaTypes);
     const values = keepEmptyFields
       ? jsonField("argsIn", argsIn) + jsonField("argsOut", argsOut) + jsonField("returnValue", returnValue)
       : jsonField("argsIn", nonEmpty(argsIn)) + jsonField("argsOut", nonEmpty(argsOut)) + jsonField("returnValue", compactReturnValue(returnValue));

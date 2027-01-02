@@ -1,6 +1,7 @@
 import Java from "frida-java-bridge";
 import type { FrookyAgent } from "../../../FrookyAgent";
 import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../shared/defaultValues";
+import type { JavaHookTarget } from "../../../shared/output/frookyOutput";
 import type { JavaHookDeclaration } from "../../../shared/hook/hookDeclaration";
 import { normalizeInputParams } from "../../../shared/input/inputDecodableTypes";
 import type { JavaHook } from "./javaHook";
@@ -1182,7 +1183,8 @@ describe("JavaHookManager", () => {
 
       try {
         expect(manager.registerHooks(hooks)).toBe(1);
-        expect(manager.describeInstalledHook(hooks[0])).toBe("java.util.Stack.addElement");
+        expect(manager.describeInstalledHook(hooks[0])).toBe("java.util.Stack.addElement (in java.util.Vector)");
+        expect(manager.hookTarget(hooks[0], false)).toMatchObject({ javaClass: "java.util.Stack", implementingClass: "java.util.Vector" });
         vector.addElement("in a vector");
         stack.addElement("in a stack");
       } finally {
@@ -1192,7 +1194,6 @@ describe("JavaHookManager", () => {
       expect(events()).toHaveLength(1);
       const [event] = events();
       expect(event.javaClass).toBe("java.util.Stack");
-      expect(event.declaringClass).toBe("java.util.Vector");
       expect(event.method).toBe("addElement");
       expect(event.objectId).toBe(formatHashCode(identityHashCode(stack)));
       const keys = Object.keys(JSON.parse(JSON.stringify(event)));
@@ -1203,7 +1204,6 @@ describe("JavaHookManager", () => {
         "kind",
         "hookFiles",
         "javaClass",
-        "declaringClass",
         "method",
         "methodType",
         "objectId",
@@ -1213,7 +1213,6 @@ describe("JavaHookManager", () => {
         "stackTrace",
       ];
       expect(keys).toEqual(order.filter((key) => keys.includes(key)));
-      expect(keys).toContain("declaringClass");
       // the call on the Vector
       expect(filteredCallCount(hooks[0])).toBeGreaterThan(0);
       // both ran the original method
@@ -1236,10 +1235,10 @@ describe("JavaHookManager", () => {
         manager.unregisterHooks(declared);
       }
 
-      expect(events().map((event) => [event.javaClass, event.declaringClass, event.argsIn![0].value])).toEqual([
+      expect(events().map((event) => [event.javaClass, event.objectClass, event.argsIn![0].value])).toEqual([
         ["java.util.Vector", undefined, { type: "java.lang.String", value: "in a vector" }],
-        ["java.util.Stack", "java.util.Vector", { type: "java.lang.String", value: "in a stack" }],
-        ["java.util.Vector", undefined, { type: "java.lang.String", value: "in a stack" }],
+        ["java.util.Stack", undefined, { type: "java.lang.String", value: "in a stack" }],
+        ["java.util.Vector", "java.util.Stack", { type: "java.lang.String", value: "in a stack" }],
       ]);
     });
 
@@ -1264,22 +1263,7 @@ describe("JavaHookManager", () => {
       const equalsEvents = (agent.addEventToLog as unknown as Mock).mock.calls
         .map(([event]) => event as JavaHookEvent)
         .filter((event) => event.method === "equals" && event.objectId === formatHashCode(identityHashCode(stack)));
-      expect(equalsEvents.map((event) => [event.javaClass, event.declaringClass])).toEqual([["java.util.Stack", "java.util.Vector"]]);
-    });
-
-    it("has no declaringClass in the events of a method the class declares itself", async () => {
-      const { manager, resolve, events, vector } = setup();
-      const hooks = await resolve("java.util.Vector");
-
-      try {
-        manager.registerHooks(hooks);
-        vector.addElement("in a vector");
-      } finally {
-        manager.unregisterHooks(hooks);
-      }
-
-      expect(events()).toHaveLength(1);
-      expect("declaringClass" in JSON.parse(JSON.stringify(events()[0]))).toBe(false);
+      expect(equalsEvents.map((event) => event.javaClass)).toEqual(["java.util.Stack"]);
     });
   });
 
@@ -1311,9 +1295,141 @@ describe("JavaHookManager", () => {
 
       expect(edited.returnValue).toEqual({
         type: "android.content.SharedPreferences.Editor",
-        value: { type: "android.app.SharedPreferencesImpl.EditorImpl", value: `android.app.SharedPreferencesImpl.EditorImpl@${edited.objectId}` },
+        value: `android.app.SharedPreferencesImpl.EditorImpl@${edited.objectId}`,
       });
       expect(changed.returnValue.value).toMatchObject({ action: "android.intent.action.VIEW", package: "com.example" });
+    });
+  });
+
+  describe("a value of another class than the declared one", () => {
+    const [OBJECT, SET] = ["java.lang.Object", "java.util.Set"];
+    const typed = (type: string, value: unknown) => ({ type, value });
+    let Values: Java.Wrapper;
+    beforeAll(() => {
+      Values = registerTestClass({
+        name: `frooky.test.Values${Date.now()}`,
+        methods: {
+          echo: { returnType: OBJECT, argumentTypes: [OBJECT], implementation: (value: unknown) => value },
+          echoSet: { returnType: SET, argumentTypes: [SET], implementation: (value: unknown) => value },
+        },
+      });
+    });
+
+    // The argument and the return value of a call with `value`.
+    async function recorded(method: string, value: unknown, declared: Partial<JavaHookDeclaration> = {}, fridaTypes = false): Promise<any[]> {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const [hooks] = await resultsOf(await manager.resolveHooks([{ ...javaHook(Values.$className, method), ...declared }]));
+      try {
+        manager.registerHooks(hooks!);
+        Values.$new()[method](value);
+      } finally {
+        manager.unregisterHooks(hooks!);
+      }
+      const [[event]] = (agent.addEventToLog as unknown as Mock).mock.calls as [[JavaHookEvent]];
+      const { argsIn, returnValue } = JSON.parse(event.toJsonText(false, fridaTypes));
+      return [argsIn[0], returnValue];
+    }
+    const withSettings = (settings: object): Partial<JavaHookDeclaration> => ({
+      params: normalizeInputParams([[OBJECT, "value", settings]], DEFAULT_DECODER_SETTINGS),
+      returns: { ...DEFAULT_DECODER_SETTINGS, ...settings },
+    });
+    const inBoth = (value: object) => [value, value];
+
+    it("has its class as objectClass, and the values in it have their own type", async () => {
+      const set = Java.use("java.util.HashSet").$new();
+      set.add(Java.use("java.lang.String").$new("a"));
+
+      expect(await recorded("echoSet", set)).toEqual(
+        inBoth({ type: SET, objectClass: "java.util.HashSet", value: [typed("java.lang.String", "a")] }),
+      );
+    });
+
+    it("has no objectClass if its class is the declared one, or if it is null", async () => {
+      const object = Java.use(OBJECT).$new();
+
+      expect(await recorded("echo", object)).toEqual(inBoth(typed(OBJECT, `${OBJECT}@${formatHashCode(identityHashCode(object))}`)));
+      expect(await recorded("echo", null)).toEqual(inBoth(typed(OBJECT, null)));
+    });
+
+    it("has no objectClass if the value is its class and id, but a string of the app that looks like this has one", async () => {
+      const item = Java.use("android.view.ViewGroup$LayoutParams").$new(1, 2);
+      const id = formatHashCode(identityHashCode(item));
+
+      expect(await recorded("echo", item)).toEqual(inBoth(typed(OBJECT, `android.view.ViewGroup.LayoutParams@${id}`)));
+      const text = `android.view.ViewGroup.LayoutParams@${id}`;
+      expect(await recorded("echo", text)).toEqual(inBoth({ type: OBJECT, objectClass: "java.lang.String", value: text }));
+      expect((await recorded("echo", item, withSettings({ objectId: true })))[0]).toEqual({ ...typed(OBJECT, text), name: "value", objectId: id });
+    });
+
+    it("has no objectClass with a decoder of its own, but with one for its type", async () => {
+      const item = Java.use("android.view.ViewGroup$LayoutParams").$new(1, 2);
+      const decoder = { fields: ["width"] };
+      const settingsByType = { "android.view.ViewGroup.LayoutParams": { decoder } };
+
+      expect((await recorded("echo", item, withSettings({ decoder })))[1]).toEqual(typed(OBJECT, { width: 1 }));
+      expect(await recorded("echo", item, { settingsByType })).toEqual(
+        inBoth({ type: OBJECT, objectClass: "android.view.ViewGroup.LayoutParams", value: { width: 1 } }),
+      );
+      expect((await recorded("echo", item, { settingsByType }, true))[0].objectClass).toBe("android.view.ViewGroup$LayoutParams");
+    });
+
+    it("is the value of `set` with objectClass, and the original one with its own type", async () => {
+      const list = Java.use("java.util.ArrayList").$new();
+      list.add(Java.use("java.lang.String").$new("a"));
+      const item = Java.use("android.view.ViewGroup$LayoutParams").$new(1, 2);
+      const set = withSettings({ set: "b" });
+
+      expect((await recorded("echo", list, set))[0]).toEqual({
+        type: OBJECT,
+        name: "value",
+        originalValue: typed("java.util.ArrayList", [typed("java.lang.String", "a")]),
+        objectClass: "java.lang.String",
+        value: "b",
+      });
+      const name = "android.view.ViewGroup.LayoutParams";
+      expect((await recorded("echo", item, set))[0].originalValue).toEqual(typed(name, `${name}@${formatHashCode(identityHashCode(item))}`));
+    });
+  });
+
+  describe("a method of an interface whose code is in a private class", () => {
+    it("has the classes of the hook file and of the object in the event, and no other one", async () => {
+      const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
+      const manager = createTestHookManager(stackTrace, agent);
+      const [hooks] = await resultsOf(await manager.resolveHooks([javaHook("android.content.SharedPreferences$Editor", "putString")]));
+      const editor = Java.use("android.app.ActivityThread").currentApplication().getSharedPreferences("frooky_test", 0).edit();
+      const objectId = formatHashCode(identityHashCode(editor));
+      try {
+        manager.registerHooks(hooks!);
+        editor.putString("token", "abc");
+      } finally {
+        manager.unregisterHooks(hooks!);
+      }
+
+      const events = (agent.addEventToLog as unknown as Mock).mock.calls.map(([event]) => event as JavaHookEvent);
+      const event = events.find((each) => each.objectId === objectId)!;
+      const [hooked, ofObject] = ["android.content.SharedPreferences", "android.app.SharedPreferencesImpl"];
+      const { id: _, timestamp: _timestamp, ...shown } = JSON.parse(event.toJsonText());
+      expect(Object.entries(shown)).toEqual(
+        Object.entries({
+          type: "call",
+          kind: "java",
+          javaClass: `${hooked}.Editor`,
+          method: "putString",
+          methodType: "instance",
+          objectId,
+          objectClass: `${ofObject}.EditorImpl`,
+          argsIn: [
+            { type: "java.lang.String", value: "token" },
+            { type: "java.lang.String", value: "abc" },
+          ],
+          returnValue: { type: `${hooked}.Editor`, value: `${ofObject}.EditorImpl@${objectId}` },
+        }),
+      );
+      expect(JSON.parse(event.toJsonText(false, true))).toMatchObject({
+        javaClass: `${hooked}$Editor`,
+        objectClass: `${ofObject}$EditorImpl`,
+      });
     });
   });
 
@@ -1387,7 +1503,7 @@ describe("JavaHookManager", () => {
   describe("a `suspend` function of Kotlin", () => {
     const OBJECT = "java.lang.Object";
     const FUNCTION_PARAMS = ["java.lang.String", "kotlin.coroutines.Continuation"];
-    const SUSPENDED = { type: "kotlin.coroutines.intrinsics.CoroutineSingletons", value: "COROUTINE_SUSPENDED" };
+    const SUSPENDED = { type: OBJECT, objectClass: "kotlin.coroutines.intrinsics.CoroutineSingletons", value: "COROUTINE_SUSPENDED" };
     const marker = (): Java.Wrapper => Java.use("kotlin.coroutines.intrinsics.CoroutineSingletons").COROUTINE_SUSPENDED.value;
     let classes = 0;
 
@@ -1446,7 +1562,7 @@ describe("JavaHookManager", () => {
         expect(events()).toHaveLength(1);
         expect(events()[0]).toMatchObject({
           argsIn: [{ value: "alice" }, { type: "kotlin.coroutines.Continuation" }],
-          returnValue: { type: OBJECT, value: { type: "java.lang.String", value: "token of alice" } },
+          returnValue: { type: OBJECT, objectClass: "java.lang.String", value: "token of alice" },
           objectId: formatHashCode(identityHashCode(repository)),
         });
         expect(received).toEqual(["token of alice", "another result"]);
@@ -1466,7 +1582,7 @@ describe("JavaHookManager", () => {
         await manager.prepareDetach();
       }
 
-      expect(events().map((event) => event.returnValue.value.value)).toEqual(["early"]);
+      expect(events().map((event) => event.returnValue.value)).toEqual(["early"]);
     });
 
     it("records a result without a wait right away", async () => {
@@ -1481,7 +1597,7 @@ describe("JavaHookManager", () => {
       }
 
       expect(events()).toHaveLength(1);
-      expect(events()[0].returnValue.value.value).toBe("cached");
+      expect(events()[0].returnValue.value).toBe("cached");
     });
 
     it("doesn't record the calls with which the code of Kotlin goes on with an earlier one", async () => {
@@ -1524,7 +1640,7 @@ describe("JavaHookManager", () => {
       }
 
       expect(received).toEqual(["changed"]);
-      expect(events().map((event) => event.returnValue.value.value)).toEqual(["changed"]);
+      expect(events().map((event) => event.returnValue.value)).toEqual(["changed"]);
       expect(hooks.map(([hook]) => filteredCallCount(hook))).toEqual([0, 1]);
     });
 
@@ -1551,11 +1667,11 @@ describe("JavaHookManager", () => {
       try {
         repository.load("alice", caller);
         manager.unregisterHooks(hooks[0]);
-        expect(events().map((event) => event.returnValue)).toEqual([{ type: OBJECT, value: SUSPENDED }]);
+        expect(events().map((event) => event.returnValue)).toEqual([SUSPENDED]);
 
         caller.invokeSuspend("token");
         expect(events()).toHaveLength(2);
-        expect(events()[1].returnValue.value.value).toBe("token");
+        expect(events()[1].returnValue.value).toBe("token");
 
         manager.unregisterHooks(hooks[1]);
         expect(caller.invokeSuspend.implementation).toBeNull();
@@ -1570,7 +1686,7 @@ describe("JavaHookManager", () => {
 
       await manager.prepareDetach();
 
-      expect(events().map((event) => event.returnValue)).toEqual([{ type: OBJECT, value: SUSPENDED }]);
+      expect(events().map((event) => event.returnValue)).toEqual([SUSPENDED]);
     });
   });
 
@@ -1867,6 +1983,7 @@ describe("JavaHookManager", () => {
       const factory = Java.ClassFactory.get(Java.retain(loader));
       const StringBuilder = factory.use("java.lang.StringBuilder");
       const hook: JavaHook = {
+        hookedClass: "java.lang.StringBuilder",
         methodName: "toString",
         methodType: "instance",
         method: (StringBuilder.toString as unknown as Java.MethodDispatcher).overload(),
@@ -1908,7 +2025,7 @@ describe("JavaHookManager", () => {
       }
     });
 
-    it("decodes Android framework Bundle.putString with declaringClass and calls the getters of Uri.parse()", async () => {
+    it("decodes Android framework Bundle.putString and calls the getters of Uri.parse()", async () => {
       const events: JavaHookEvent[] = [];
       const agent = { addEventToLog: (event: JavaHookEvent) => events.push(event) } as unknown as FrookyAgent;
       const manager = createTestHookManager(stackTrace, agent);
@@ -1933,7 +2050,6 @@ describe("JavaHookManager", () => {
       }
 
       const bundleEvent = events.find((e) => e.javaClass === "android.os.Bundle" && e.argsIn?.[0]?.value === "frooky_unit_user");
-      expect(bundleEvent?.declaringClass).toBe("android.os.BaseBundle");
       expect(bundleEvent?.argsIn?.map((arg) => arg.value)).toEqual(["frooky_unit_user", "alice"]);
 
       const uriEvent = events.find((e) => e.javaClass === "android.net.Uri" && e.argsIn?.[0]?.value === "https://example.org/frooky-unit");
@@ -1988,7 +2104,7 @@ describe("JavaHookManager", () => {
         const uriA = Uri.parse("https://a.example");
         Java.cast(uriA, Java.use("java.lang.Comparable")).compareTo(Uri.parse("https://b.example"));
 
-        const trustEvents = events.filter((e) => e.javaClass === CustomTrust.$className);
+        const trustEvents = events.filter((e) => e.objectClass === CustomTrust.$className);
         expect(trustEvents).toHaveLength(1);
         expect(trustEvents[0].argsIn?.[1]?.value).toBe("RSA");
 
@@ -2032,13 +2148,13 @@ describe("JavaHookManager", () => {
 
         expect(warnSpy).not.toHaveBeenCalled();
         const pkgEvents = events.filter((e) => e.method === "getPackageInfo" && e.argsIn?.[0]?.value === packageName);
-        expect(pkgEvents.map((e) => [e.javaClass, e.declaringClass, e.argsIn?.[1]?.value])).toEqual([
-          ["android.app.ApplicationPackageManager", undefined, ["GET_META_DATA"]],
-          ["android.app.ApplicationPackageManager", undefined, []],
+        expect(pkgEvents.map((e) => [e.javaClass, e.objectClass, e.argsIn?.[1]?.value])).toEqual([
+          ["android.content.pm.PackageManager", "android.app.ApplicationPackageManager", ["GET_META_DATA"]],
+          ["android.content.pm.PackageManager", "android.app.ApplicationPackageManager", []],
         ]);
         const cursorEvents = events.filter((e) => e.method === "getType" && e.objectId === formatHashCode(identityHashCode(cursor)));
-        expect(cursorEvents.map((e) => [e.javaClass, e.declaringClass, e.returnValue?.value])).toEqual([
-          ["android.database.MatrixCursor", undefined, "FIELD_TYPE_STRING"],
+        expect(cursorEvents.map((e) => [e.javaClass, e.objectClass, e.returnValue?.value])).toEqual([
+          ["android.database.Cursor", "android.database.MatrixCursor", "FIELD_TYPE_STRING"],
         ]);
       } finally {
         cursor.close();
@@ -2082,8 +2198,7 @@ describe("JavaHookManager", () => {
         objects = Object.fromEntries(["Top", "Mid", "Low", "CallingLow", "Car", "Circle", "SmallCircle", "Square"].map(create));
       });
 
-      // The events of each object: the class, the superclass that has the code, the class of the object if it is another one, and the
-      // returned text.
+      // The events of each object: the class of the hook file, the class of the object if it is another one, and the returned text.
       async function recordedBy(
         javaClass: string,
         method: string,
@@ -2098,10 +2213,11 @@ describe("JavaHookManager", () => {
           for (const [name, object] of Object.entries(objects)) {
             if (!object[call]) continue;
             object[call]();
-            const calls = events.splice(0).map(({ javaClass, declaringClass, objectClass, returnValue }) => {
-              const [inherited, object] = [declaringClass && `from ${declaringClass}`, objectClass && `on ${objectClass}`];
-              return shortName([javaClass, inherited, object, "=", returnValue?.value].filter(Boolean).join(" "));
-            });
+            const calls = events
+              .splice(0)
+              .map(({ javaClass, objectClass, returnValue }) =>
+                shortName([javaClass, objectClass && `on ${objectClass}`, "=", returnValue?.value].filter(Boolean).join(" ")),
+              );
             if (calls.length > 0) recorded[name] = calls;
           }
           return recorded;
@@ -2110,7 +2226,12 @@ describe("JavaHookManager", () => {
         }
       }
 
-      const everyPrint = { Top: ["Top = top"], Mid: ["Top on Mid = top"], Low: ["Low = low"], CallingLow: ["CallingLow = low+top"] };
+      const belowTop = {
+        Top: ["Top = top"],
+        Mid: ["Top on Mid = top"],
+        Low: ["Top on Low = low"],
+        CallingLow: ["Top on CallingLow = low+top"],
+      };
 
       it("every call is recorded that runs the code of the named class, its own or the closest one that it inherits", async () => {
         expect(await recordedBy("Top", "print")).toEqual({
@@ -2119,7 +2240,7 @@ describe("JavaHookManager", () => {
           // The call of `super`.
           CallingLow: ["Top on CallingLow = top"],
         });
-        const ofMid = { Mid: ["Mid from Top = top"], CallingLow: ["Mid from Top on CallingLow = top"] };
+        const ofMid = { Mid: ["Mid = top"], CallingLow: ["Mid on CallingLow = top"] };
         expect(await recordedBy("Mid", "print")).toEqual(ofMid);
         expect(await recordedBy("Mid", "*", { call: "print" })).toEqual(ofMid);
         expect(await recordedBy("Low", "print")).toEqual({ Low: ["Low = low"] });
@@ -2137,12 +2258,12 @@ describe("JavaHookManager", () => {
       it("the versions of the subclasses are hooked too with includeSubclasses, and a call of super isn't recorded again", async () => {
         const included = { includeSubclasses: true };
 
-        expect(await recordedBy("Top", "print", included)).toEqual(everyPrint);
-        expect(await recordedBy("Top", "pr*", { ...included, call: "print" })).toEqual(everyPrint);
+        expect(await recordedBy("Top", "print", included)).toEqual(belowTop);
+        expect(await recordedBy("Top", "pr*", { ...included, call: "print" })).toEqual(belowTop);
         expect(await recordedBy("Mid", "print", included)).toEqual({
-          Mid: ["Mid from Top = top"],
-          Low: ["Low = low"],
-          CallingLow: ["CallingLow = low+top"],
+          Mid: ["Mid = top"],
+          Low: ["Mid on Low = low"],
+          CallingLow: ["Mid on CallingLow = low+top"],
         });
         expect(await recordedBy("Low", "print", included)).toEqual({ Low: ["Low = low"] });
       });
@@ -2156,41 +2277,102 @@ describe("JavaHookManager", () => {
 
           loadDex().use(`${packageName}.Client`).$new().onPageFinished(null, "https://example.org/");
 
-          expect(events.map(({ javaClass, argsIn }) => [shortName(javaClass), argsIn![1].value])).toEqual([["Client", "https://example.org/"]]);
+          expect(events.map(({ javaClass, objectClass, argsIn }) => [javaClass, shortName(objectClass!), argsIn![1].value])).toEqual([
+            ["android.webkit.WebViewClient", "Client", "https://example.org/"],
+          ]);
         } finally {
           await manager.prepareDetach();
         }
       });
 
-      it("every implementation of an interface is hooked, also one that the class inherits", async () => {
-        const recorded = {
-          Mid: ["Printable from Top on Mid = top"],
-          Low: ["Low = low"],
-          CallingLow: ["CallingLow = low+top"],
-          Car: ["Car = car"],
-        };
+      const belowPrintable = {
+        Mid: ["Printable on Mid = top"],
+        Low: ["Printable on Low = low"],
+        CallingLow: ["Printable on CallingLow = low+top"],
+        Car: ["Printable on Car = car"],
+      };
 
-        expect(await recordedBy("Printable", "print")).toEqual(recorded);
-        expect(await recordedBy("Printable", "*", { call: "print" })).toEqual(recorded);
-        expect(await recordedBy("Printable", "print", { includeSubclasses: true })).toEqual(recorded);
+      it("every implementation of an interface is hooked, also one that the class inherits", async () => {
+        expect(await recordedBy("Printable", "print")).toEqual(belowPrintable);
+        expect(await recordedBy("Printable", "*", { call: "print" })).toEqual(belowPrintable);
+        expect(await recordedBy("Printable", "print", { includeSubclasses: true })).toEqual(belowPrintable);
       });
 
       it("every class below an abstract one is hooked, for its abstract and its other methods", async () => {
-        const drawn = { Circle: ["Circle = circle"], SmallCircle: ["SmallCircle = small"], Square: ["Square = square"] };
-        const moved = { Circle: ["Circle = circle"], SmallCircle: ["Circle on SmallCircle = circle"], Square: ["Shape on Square = shape"] };
+        const drawn = {
+          Circle: ["Shape on Circle = circle"],
+          SmallCircle: ["Shape on SmallCircle = small"],
+          Square: ["Shape on Square = square"],
+        };
+        const moved = {
+          Circle: ["Shape on Circle = circle"],
+          SmallCircle: ["Shape on SmallCircle = circle"],
+          Square: ["Shape on Square = shape"],
+        };
 
         expect(await recordedBy("Shape", "draw")).toEqual(drawn);
         expect(await recordedBy("Shape", "move")).toEqual(moved);
         expect(await recordedBy("Shape", "*", { call: "draw" })).toEqual(drawn);
         expect(await recordedBy("Shape", "*", { call: "move" })).toEqual(moved);
         expect(await recordedBy("Circle", "draw")).toEqual({ Circle: ["Circle = circle"] });
-        expect(await recordedBy("Square", "move")).toEqual({ Square: ["Square from Shape = shape"] });
+        expect(await recordedBy("Square", "move")).toEqual({ Square: ["Square = shape"] });
       });
 
       it("a class pattern hooks each class that it matches, and a call once", async () => {
-        const everyClass = { ...everyPrint, Mid: ["Top on Mid = top"], Car: ["Car = car"] };
+        expect(await recordedBy("*", "print")).toEqual({
+          Top: ["Top = top"],
+          Mid: ["Top on Mid = top"],
+          Low: ["Low = low"],
+          CallingLow: ["CallingLow = low+top"],
+          Car: ["Car = car"],
+        });
+      });
 
-        expect(await recordedBy("*", "print")).toEqual(everyClass);
+      it("the events of a class pattern name the closest class that it matches", async () => {
+        expect(await recordedBy("Print*", "print")).toEqual(belowPrintable);
+        expect(await recordedBy("T*p", "print", { includeSubclasses: true })).toEqual(belowTop);
+        // Printable, Mid and CallingLow.
+        expect(await recordedBy("*i*", "print", { includeSubclasses: true })).toEqual({
+          Mid: ["Mid = top"],
+          Low: ["Mid on Low = low"],
+          CallingLow: ["CallingLow = low+top"],
+          Car: belowPrintable.Car,
+        });
+      });
+
+      it("a hook on an interface and one on its implementation each record the call", async () => {
+        const { events, manager } = setupSubclasses();
+        const declarations = ["Printable", "Car"].map((name) => javaHook(`${packageName}.${name}`, "print"));
+        const hooks = (await resultsOf(await manager.resolveHooks(declarations))).map((resolved) => resolved!);
+        try {
+          for (const each of hooks) manager.registerHooks(each);
+          objects.Car.print();
+
+          expect(events.map(({ javaClass }) => shortName(javaClass)).sort()).toEqual(["Car", "Printable"]);
+        } finally {
+          manager.unregisterHooks(hooks.flat());
+        }
+      });
+
+      it("the class that has the code tells the hooks of an interface apart, in their records and in the log, and isn't in the events", async () => {
+        const { events, manager } = setupSubclasses();
+        const [hooks] = await resultsOf(await manager.resolveHooks([javaHook(`${packageName}.Printable`, "print")]));
+        const classes = ["CallingLow", "Car", "Low", "Top"];
+        try {
+          manager.registerHooks(hooks!);
+          for (const object of Object.values(objects)) object.print?.();
+
+          const records = hooks!.map((hook) => manager.hookTarget(hook, false) as JavaHookTarget);
+          const named = records.map(({ javaClass, implementingClass }) => shortName(`${javaClass} ${implementingClass}`));
+          expect(named.sort()).toEqual(classes.map((name) => `Printable ${name}`));
+          const logged = hooks!.map((hook) => shortName(manager.describeInstalledHook(hook)!));
+          expect(logged.sort()).toEqual(classes.map((name) => `Printable.print (in ${name})`));
+          expect(events.length).toBeGreaterThan(0);
+          const fields = new Set(events.flatMap((event) => Object.keys(JSON.parse(event.toJsonText(true)))));
+          expect([...fields].filter((field) => field.endsWith("Class"))).toEqual(["javaClass", "objectClass"]);
+        } finally {
+          manager.unregisterHooks(hooks!);
+        }
       });
     });
 
@@ -2205,7 +2387,8 @@ describe("JavaHookManager", () => {
 
         const own = events.filter(({ objectId }) => objectId === formatHashCode(identityHashCode(uri)));
         expect(own.map(({ returnValue }) => returnValue?.value)).toEqual(["sub.example.org"]);
-        expect(own[0].javaClass).toContain("android.net.Uri$");
+        expect(own[0].javaClass).toBe("android.net.Uri");
+        expect(own[0].objectClass).toContain("android.net.Uri$");
       } finally {
         await manager.prepareDetach();
       }
@@ -2254,11 +2437,12 @@ describe("JavaHookManager", () => {
         expect(saveIn(numbers, NumberStore, ["int"], 5)).toBe("number:5");
 
         const [secureClass, baseClass] = [SecureStore.$className, BaseStore.$className];
-        expect(events.map((event) => [event.javaClass, event.declaringClass, event.argsIn!.map(({ value }) => value)])).toEqual([
+        expect(events.map((event) => [event.javaClass, event.objectClass, event.argsIn!.map(({ value }) => value)])).toEqual([
           [secureClass, undefined, ["text"]],
-          [secureClass, baseClass, ["key", "value"]],
+          [secureClass, undefined, ["key", "value"]],
           [secureClass, undefined, [true]],
         ]);
+        expect(holders(hooks).sort()).toEqual([secureClass, secureClass, baseClass].sort());
         expect(hooks.map(filteredCallCount).reduce((a, b) => a + b)).toBe(1);
       } finally {
         await manager.prepareDetach();
@@ -2286,8 +2470,8 @@ describe("JavaHookManager", () => {
 
         for (const type of [Base, Child]) type.$new()[name]("user-42");
 
-        expect(events.map(({ javaClass, method, returnValue }) => [javaClass, method, returnValue!.value])).toEqual([
-          [Base.$className, name, "base:user-42"],
+        expect(events.map(({ objectClass, method, returnValue }) => [objectClass, method, returnValue!.value])).toEqual([
+          [undefined, name, "base:user-42"],
           [Child.$className, name, "child:user-42"],
         ]);
       } finally {
@@ -2375,7 +2559,7 @@ describe("JavaHookManager", () => {
         expect(holders(await eventually(pending))).toContain(Zone.$className);
         expect(recordedCalls()).toEqual([
           [base, 5],
-          [Zone.$className, 7],
+          [base, 7],
         ]);
       } finally {
         await manager.prepareDetach();
@@ -2398,7 +2582,7 @@ describe("JavaHookManager", () => {
         });
         expect(holders(await waiting)).toEqual([Listener.$className]);
         Listener.$new().childAdded(null);
-        expect(events.map(({ javaClass }) => javaClass)).toEqual([Listener.$className]);
+        expect(events.map(({ javaClass, objectClass }) => [javaClass, objectClass])).toEqual([[listener, Listener.$className]]);
       } finally {
         await manager.prepareDetach();
       }
@@ -2428,7 +2612,7 @@ describe("JavaHookManager", () => {
         const object = listenerClass.getDeclaredConstructor([]).newInstance([]);
         expect(isInitialized()).toBe(true);
         Java.cast(object, Java.use(listener)).preferenceChange(null);
-        expect(events.map(({ javaClass }) => javaClass)).toEqual([className]);
+        expect(events.map(({ javaClass, objectClass }) => [javaClass, objectClass])).toEqual([[listener, className]]);
       } finally {
         await manager.prepareDetach();
       }
@@ -2458,11 +2642,11 @@ describe("JavaHookManager", () => {
         for (const [i, type] of [First, Second, Own, Outside, Unrelated, Base].entries()) Base.load.call(type.$new(), `${i}`);
 
         expect(holders(hooks).sort()).toEqual([Own.$className, Base.$className].sort());
-        expect(events.map((event) => [event.javaClass, event.declaringClass, event.returnValue?.value])).toEqual([
-          [First.$className, Base.$className, "base:0"],
-          [Second.$className, Base.$className, "base:1"],
+        expect(events.map((event) => [event.javaClass, event.objectClass, event.returnValue?.value])).toEqual([
+          [First.$className, undefined, "base:0"],
+          [Second.$className, undefined, "base:1"],
           [Own.$className, undefined, "own:2"],
-          [First.$className, Base.$className, "base:3"],
+          [First.$className, Outside.$className, "base:3"],
         ]);
       } finally {
         await manager.prepareDetach();
@@ -2517,8 +2701,8 @@ describe("JavaHookManager", () => {
         expect(inMemVerifier.verify("mas.owasp.org", null)).toBe(true);
 
         const verifyEvents = events
-          .filter((e) => e.javaClass === "frooky.test.DiskVerifier" || e.javaClass === "frooky.test.InMemoryVerifier")
-          .map((e) => [e.javaClass, e.argsIn?.[0]?.value, e.returnValue?.value]);
+          .filter((e) => e.objectClass === "frooky.test.DiskVerifier" || e.objectClass === "frooky.test.InMemoryVerifier")
+          .map((e) => [e.objectClass, e.argsIn?.[0]?.value, e.returnValue?.value]);
         expect(verifyEvents).toEqual([
           ["frooky.test.DiskVerifier", "disk.owasp.org", false],
           ["frooky.test.InMemoryVerifier", "mas.owasp.org", true],

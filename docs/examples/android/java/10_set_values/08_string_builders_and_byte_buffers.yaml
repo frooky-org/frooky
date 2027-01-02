@@ -35,4 +35,4 @@ hookCollections:
 #                         returnValue {type: java.lang.String, value: "Hello frooky (signed)"}
 #   MessageDigest.update: argsIn [{type: java.nio.ByteBuffer, name: input,
 #                         originalValue: {type: java.nio.HeapByteBuffer, value: {position: 7, limit: 16, ..., remaining: "Hello app"}},
-#                         value: {type: java.nio.HeapByteBuffer, value: {position: 0, limit: 5, ..., remaining: "OWASP"}}}]
+#                         objectClass: java.nio.HeapByteBuffer, value: {position: 0, limit: 5, ..., remaining: "OWASP"}}]

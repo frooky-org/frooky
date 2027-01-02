@@ -27,7 +27,7 @@ export type ResolvedMethod = {
   holder: NativePointer;
   // The classes of the hook file that only inherit it: the hook is for the calls on their objects.
   inheritedBy?: string[];
-  // Of the event: the class that has the method, or what the hook file names if this only inherits it.
+  // Of the event: what the hook file means, or the pattern if only the object of a call says which class it is.
   objcClass: string;
 };
 
@@ -127,7 +127,7 @@ class MethodResolution {
     const selected = this.pattern ? all : own.length > 0 ? own : all.slice(0, 1);
     let hookedSuperclasses: ReadonlySet<string> | undefined;
     for (const [name, { method, holder, isOwn }] of selected) {
-      if (isOwn) this.add(name, method, holder);
+      if (isOwn) this.add(name, method, holder, this.protocolName ?? nameOfClass(objcClass));
       else if (!(hookedSuperclasses ??= this.hookedSuperclassesOf(objcClass)).has(nameOfClass(holder))) {
         this.addInherited(name, method, holder, nameOfClass(objcClass));
       }
@@ -137,18 +137,22 @@ class MethodResolution {
   hookSubclass(subclass: NativePointer): void {
     const wanted = this.superclassesOf(subclass)
       .filter((superclass) => this.allClasses.has(superclass.toString()) && this.needsSubclasses(superclass))
-      .map((superclass) => this.methodsOf(superclass));
+      .map((superclass) => ({ superclass, methods: this.methodsOf(superclass) }));
     if (wanted.length === 0) return;
-    const isWanted = (name: string) => wanted.some((methods) => methods.has(name));
+    // The closest one, as the runtime doesn't know a method that only the subclasses implement.
+    const superclassWith = (name: string) => wanted.find(({ methods }) => methods.has(name)) ?? wanted[0];
+    const isWanted = (name: string) => wanted.some(({ methods }) => methods.has(name));
+    const add = (name: string, method: NativePointer) =>
+      this.add(name, method, holderOf(name), this.protocolName ?? nameOfClass(superclassWith(name).superclass));
     const holderOf = (name: string): NativePointer => (name[0] === "+" ? ObjC.api.object_getClass(subclass) : subclass);
     const inherited = this.pattern ? [] : this.names.filter(isWanted);
     for (const name of inherited) {
       const method = overrideOf(subclass, name);
-      if (method) this.add(name, method, holderOf(name));
+      if (method) add(name, method);
     }
     if (inherited.length > 0) return;
     const isHooked = this.pattern ? isWanted : (name: string) => this.names.includes(name);
-    for (const [name, method] of ownMethodsOf(subclass)) if (isHooked(name)) this.add(name, method, holderOf(name));
+    for (const [name, method] of ownMethodsOf(subclass)) if (isHooked(name)) add(name, method);
   }
 
   finish(): ResolvedMethod[] {
@@ -202,8 +206,8 @@ class MethodResolution {
   }
 
   // For the calls on every object that runs this code.
-  private add(name: string, method: NativePointer, holder: NativePointer): void {
-    this.resolved.set(method.toString(), { name, method, holder, objcClass: nameOfClass(holder) });
+  private add(name: string, method: NativePointer, holder: NativePointer, objcClass: string): void {
+    this.resolved.set(method.toString(), { name, method, holder, objcClass });
   }
 
   private addInherited(name: string, method: NativePointer, holder: NativePointer, objcClass: string): void {

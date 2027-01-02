@@ -49,5 +49,5 @@ hookCollections:
 # Expected events:
 #   setProtocols:                 argsIn [{type: "java.lang.String[]", name: protocols, originalValue: ["TLSv1.3"], value: ["TLSv1.2"]}]
 #   receiveNestedPrimitivesArray: argsIn [{type: "int[][][]", name: arg, originalValue: [[[1, 2, 3], [4, 5, 6]], ...], value: [[[1, 2], [3]]]}]
-#   setResponseHeaders:           argsIn [{type: java.util.Map, name: headers, originalValue: {type: java.util.Collections.SingletonMap, value: {Content-Security-Policy: {type: java.lang.String, value: "default-src 'self'"}}}, value: {type: java.util.HashMap, value: {Content-Security-Policy: {type: java.lang.String, value: "default-src *"}}}}]
+#   setResponseHeaders:           argsIn [{type: java.util.Map, name: headers, originalValue: {type: java.util.Collections.SingletonMap, value: {Content-Security-Policy: {type: java.lang.String, value: "default-src 'self'"}}}, objectClass: java.util.HashMap, value: {Content-Security-Policy: {type: java.lang.String, value: "default-src *"}}}]
 #   putExtra:                     argsIn [{type: java.lang.String, name: name, value: "config"}, {type: android.os.Bundle, name: value, originalValue: {server: ...}, value: {host: {type: java.lang.String, value: "example.org"}, retries: {type: java.lang.Integer, value: 2}}}]

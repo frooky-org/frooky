@@ -1,5 +1,10 @@
 import ObjC from "frida-objc-bridge";
-import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
+import { DEFAULT_BASE_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS } from "../../../../shared/defaultValues";
+import type { AgentContext } from "../../../../shared/hook/agentContext";
+import { normalizeInputParams, normalizeInputReturn } from "../../../../shared/input/inputDecodableTypes";
+import type { NativeHook } from "../../../../shared/native/hook/nativeHook";
+import type { NativeHookEvent } from "../../../../shared/native/hook/nativeHookEvent";
+import { NativeHookManager } from "../../../../shared/native/hook/nativeHookManager";
 import type { DecoderChoice } from "../../../../shared/frookySettings";
 import { NativeDecoderResolver } from "../../../../shared/native/decoders/framework/nativeDecoderResolver";
 import { logger } from "../../../../shared/logger";
@@ -133,4 +138,39 @@ describe("values of Core Foundation", () => {
     expect(decodeWith("CFDataRef", data, "sha256").value).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     expect(decodeWith("CFStringRef", nsString("SGVsbG8=").handle, "base64").value).toBe("Hello");
   });
+});
+
+// Without a jailbreak, the functions of iOS can't be hooked.
+const itWithInterceptor = Process.codeSigningPolicy === "required" ? it.skip : it;
+
+itWithInterceptor("the event of a native hook has the class of an object that its declared type doesn't name", async () => {
+  const events: NativeHookEvent[] = [];
+  const agent = { targetReady: Promise.resolve(), addEventToLog: (event: NativeHookEvent) => events.push(event) } as unknown as AgentContext;
+  const manager = new NativeHookManager({ build: () => ({ java: [], native: [] }) }, agent, IOS_NATIVE_REGISTRY);
+  const text = nsString(`frooky-${Date.now()}`);
+  const hash = new NativeFunction(Process.getModuleByName("CoreFoundation").getExportByName("CFHash"), "ulong", ["pointer"]);
+
+  for (const [type, objectClass] of [
+    ["CFTypeRef", "NSString"],
+    ["CFStringRef", undefined],
+  ] as const) {
+    const declaration = {
+      module: "CoreFoundation",
+      symbol: "CFHash",
+      params: normalizeInputParams([[type, "cf"]]),
+      returns: normalizeInputReturn("CFHashCode"),
+      hookSettings: DEFAULT_HOOK_SETTINGS,
+      decoderSettings: DEFAULT_BASE_DECODER_SETTINGS,
+    };
+    const [resolution] = await manager.resolveHooks([declaration]);
+    const hooks = (await resolution) as NativeHook[];
+    manager.registerHooks(hooks);
+    try {
+      hash(text.handle);
+    } finally {
+      manager.unregisterHooks(hooks);
+    }
+    const args = events.splice(0).map((event) => JSON.parse(event.toJsonText()).argsIn[0]);
+    expect(args).toContainEqual({ type, name: "cf", ...(objectClass && { objectClass }), value: String(text) });
+  }
 });

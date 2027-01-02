@@ -228,9 +228,10 @@ def _item_values(value: dict) -> tuple[object, object]:
     return _unwrap(value.get("originalValue")), _unwrap(value.get("value"))
 
 
-def _add_object_id(out: _Box, value: dict) -> None:
-    if object_id := value.get("objectId"):
-        out.add_wrapped(f"objectId: {object_id}", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
+def _add_object(out: _Box, value: dict) -> None:
+    for key in ("objectClass", "objectId"):
+        if key in value:
+            out.add_wrapped(f"{key}: {value[key]}", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
 
 def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_swift: bool = False) -> None:
@@ -239,7 +240,7 @@ def _add_arguments(out: _Box, label: str, args: list, styles: list[str], *, is_s
     for a, style in zip(args, styles, strict=True):
         shown, set_value = _item_values(a)
         _add_item(out, style, a.get("type", "?"), a.get("name"), shown, is_swift_param=is_swift, set_value=set_value)
-        _add_object_id(out, a)
+        _add_object(out, a)
 
 
 def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
@@ -248,7 +249,7 @@ def _add_return(out: _Box, return_val: dict, *, is_swift: bool = False) -> None:
     out.add()
     out.add([(_LABEL_RET, EVENT_KEY_STYLE)])
     _add_item(out, EVENT_KEY_STYLE, _swift_display_type(t) if is_swift else t, None, v, set_value=set_value)
-    _add_object_id(out, return_val)
+    _add_object(out, return_val)
     if errno := return_val.get("errno"):
         out.add_wrapped(f"errno: {errno.get('name') or errno.get('number')} ({errno.get('message')})", _VALUE_INDENT + _WRAP_INDENT, _VALUE_INDENT)
 
@@ -309,8 +310,6 @@ def _format_hook(out: _Box, hook: dict, kind: EventKind) -> None:
 
     _add_field(out, "time", _local_time(hook.get("timestamp", "?")))
     _add_field(out, kind.id_label, hook.get(kind.id_key, "?"))
-    if "declaringClass" in hook:
-        _add_field(out, "declared in", hook["declaringClass"])
     styles_in, styles_out = _param_styles(args_in, args_out)
     raw_fn = str(hook.get(kind.function_key(hook), "?"))
     if is_swift and not args_in and "(" in raw_fn:

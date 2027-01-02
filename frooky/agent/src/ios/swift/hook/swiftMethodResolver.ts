@@ -17,7 +17,9 @@ export type ResolvedSwiftMethod = {
   signature: SwiftMethodSignature;
   // The type that has the code, or the protocol whose calls of the method don't run that.
   owner: TypeEntry;
-  // Of the event: the owner, or what the hook file names if this only inherits the code.
+  // The type whose method it is: the owner, or the one behind the calls of a protocol.
+  implementing: TypeEntry;
+  // Of the event: what the hook file means, or the pattern if only the object of a call says which type it is.
   swiftType: string;
   swiftKind: SwiftTypeKind;
   // The names of the types that only inherit it, by the address of their descriptor: the hook is for the calls on them.
@@ -92,12 +94,12 @@ class MethodResolution {
 
   hookImplementing(entry: TypeEntry, implementation: Implementation): void {
     const own = this.methodsOf(entry).filter(({ signature }) => this.isDeclared(signature));
-    for (const candidate of own) this.add(candidate, entry);
-    const { conformance } = implementation;
-    if (!this.bySymbol && conformance && isStrippedInApp(conformance)) this.hookWitnessesWithoutName(entry, own, [implementation]);
+    const { conformance, protocol } = implementation;
+    for (const candidate of own) this.add(candidate, entry, protocol);
+    if (!this.bySymbol && conformance && isStrippedInApp(conformance)) this.hookWitnessesWithoutName(entry, own, [implementation], protocol);
     if (!this.isInheritable) return;
-    this.hookWitnesses(entry, own, [implementation]);
-    if (entry.kind === "class") this.hookInherited(entry, own, implementation.protocol);
+    this.hookWitnesses(entry, own, [implementation], protocol);
+    if (entry.kind === "class") this.hookInherited(entry, own, protocol);
   }
 
   hookProtocol(entry: TypeEntry): void {
@@ -108,8 +110,8 @@ class MethodResolution {
   hookSubclass(entry: TypeEntry): void {
     const own = this.methodsOf(entry);
     if (own.length === 0) return;
-    const overridable = this.overloadsAbove(entry);
-    for (const candidate of own) if (overridable.has(overloadKey(candidate.signature))) this.add(candidate, entry);
+    const { superclass, overloads } = this.overloadsAbove(entry);
+    for (const candidate of own) if (overloads.has(overloadKey(candidate.signature))) this.add(candidate, entry, superclass);
   }
 
   finish(): ResolvedSwiftMethod[] {
@@ -129,8 +131,10 @@ class MethodResolution {
     return methods;
   }
 
-  private add({ method, signature }: Candidate, owner: TypeEntry): void {
-    this.resolved.set(method.mangledName, { method, signature, owner, swiftType: owner.qualifiedName, swiftKind: owner.kind });
+  // `named` is the type or the protocol of the hook file.
+  private add({ method, signature }: Candidate, owner: TypeEntry, named = owner): void {
+    const { qualifiedName: swiftType, kind: swiftKind } = named;
+    this.resolved.set(method.mangledName, { method, signature, owner, implementing: owner, swiftType, swiftKind });
   }
 
   private addInherited({ method, signature }: Candidate, owner: TypeEntry, entry: TypeEntry, protocol?: TypeEntry): void {
@@ -138,32 +142,38 @@ class MethodResolution {
     if (!known) {
       const { qualifiedName: swiftType, kind: swiftKind } = protocol ?? entry;
       const named = this.isTypePattern ? { swiftType: this.declaration.swiftType, swiftKind } : { swiftType, swiftKind };
-      this.resolved.set(method.mangledName, (known = { method, signature, owner, ...named, inheritedBy: new Map() }));
+      this.resolved.set(method.mangledName, (known = { method, signature, owner, implementing: owner, ...named, inheritedBy: new Map() }));
     }
     known.inheritedBy?.set(entry.descriptor.toString(), entry.qualifiedName);
   }
 
-  private hookWitnesses(entry: TypeEntry, own: readonly Candidate[], implementations: readonly Implementation[]): void {
-    const { qualifiedName: swiftType, kind: swiftKind } = entry;
+  private hookWitnesses(entry: TypeEntry, own: readonly Candidate[], implementations: readonly Implementation[], named = entry): void {
+    const { qualifiedName: swiftType, kind: swiftKind } = named;
     for (const candidate of own) {
       const { mangledName } = candidate.method;
       for (const { method, signature, protocol } of this.witnesses.withoutCallOf(candidate, entry, implementations)) {
         // The events have the symbol of the method, with which a hook file can declare it.
-        const resolved = { method: { ...method, mangledName }, signature, owner: protocol, swiftType, swiftKind };
+        const resolved = { method: { ...method, mangledName }, signature, owner: protocol, implementing: entry, swiftType, swiftKind };
         this.resolved.set(`${mangledName} ${protocol.qualifiedName}`, resolved);
       }
     }
   }
 
   // An initializer of a class gets no object yet, unlike its other methods.
-  private hookWitnessesWithoutName(entry: TypeEntry, own: readonly Candidate[], implementations: readonly Implementation[]): Candidate[] {
-    const { qualifiedName: swiftType, kind: swiftKind, descriptor } = entry;
+  private hookWitnessesWithoutName(
+    entry: TypeEntry,
+    own: readonly Candidate[],
+    implementations: readonly Implementation[],
+    named = entry,
+  ): Candidate[] {
+    const { qualifiedName: swiftType, kind: swiftKind } = named;
     const found: Candidate[] = [];
     for (const implementation of implementations) {
       const witnesses = this.witnesses.withoutName(implementation, own, (method) => this.select([method]).length > 0);
       for (const { method, signature, protocol } of witnesses) {
-        if (swiftKind === "class" && signature.methodName === "init") continue;
-        this.resolved.set(`${method.mangledName} ${descriptor}`, { method, signature, owner: protocol, swiftType, swiftKind, witnessOf: entry });
+        if (entry.kind === "class" && signature.methodName === "init") continue;
+        const resolved = { method, signature, owner: protocol, implementing: entry, swiftType, swiftKind, witnessOf: entry };
+        this.resolved.set(`${method.mangledName} ${entry.descriptor}`, resolved);
         found.push({ method, signature });
       }
     }
@@ -216,14 +226,15 @@ class MethodResolution {
     }
   }
 
-  private overloadsAbove(entry: TypeEntry): ReadonlySet<string> {
+  // From the closest superclass that the hook file means.
+  private overloadsAbove(entry: TypeEntry): { superclass?: TypeEntry; overloads: ReadonlySet<string> } {
     const overloads = new Set<string>();
-    let isBelow = true;
+    let named: TypeEntry | undefined;
     for (let superclass = superclassOf(entry); superclass; superclass = superclassOf(superclass)) {
-      isBelow &&= !this.allTypes.has(superclass.descriptor.toString());
-      if (!isBelow) for (const { signature } of this.inheritableMethodsOf(superclass, true)) overloads.add(overloadKey(signature));
+      if (!named && this.allTypes.has(superclass.descriptor.toString())) named = superclass;
+      if (named) for (const { signature } of this.inheritableMethodsOf(superclass, true)) overloads.add(overloadKey(signature));
     }
-    return overloads;
+    return { superclass: named, overloads };
   }
 
   private inheritableMethodsOf(entry: TypeEntry, withInitializers = false): Candidate[] {

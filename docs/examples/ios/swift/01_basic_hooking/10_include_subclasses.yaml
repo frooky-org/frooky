@@ -23,7 +23,8 @@ hookCollections:
       - decode(_:from:)
 
 # Expected events:
-#   decode(_:from:): swiftType MASTestApp.MastgApiDecoder, argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>.Type",
+#   decode(_:from:): swiftType Foundation.JSONDecoder, objectClass MASTestApp.MastgApiDecoder,
+#                    argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>.Type",
 #                    value: "Swift.Dictionary<Swift.String, Swift.String>"}, {type: Foundation.Data, name: from,
 #                    value: '{"token":"s3cr3t"}'}], returnValue {type: "Swift.Dictionary<Swift.String, Swift.String>", value: {token: s3cr3t}};
-#                    and one with swiftType Foundation.JSONDecoder, for the results of the app
+#                    and one without an objectClass, for the results of the app

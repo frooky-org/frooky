@@ -6,6 +6,7 @@ export class ReferenceDecoder extends BaseDecoder {
   static override readonly decoderName = "reference";
   static override readonly isShared = true;
   override readonly returnsEventValue = true;
+  override readonly returnsClassAndId = !this.converter.can("reference");
 
   constructor(context: DecoderContext<any>) {
     super(context);
@@ -18,7 +19,7 @@ export class ReferenceDecoder extends BaseDecoder {
   }
 
   override fits(): boolean {
-    return this.converter.can("reference");
+    return this.converter.can("reference", "classAndId");
   }
 
   decode(value: unknown): unknown {

@@ -37,7 +37,7 @@ import { classReferenceOf, isFinalClass } from "../javaTypes";
 import { isInstanceOf, RuntimeClassName } from "../jni";
 import type { ActiveSameHookCall } from "../../../shared/hook/sameHookCalls";
 import type { JavaHook } from "./javaHook";
-import { hookedClassName } from "./javaHook";
+import { describeJavaHook } from "./javaHook";
 import { needsSubtypes, resolveMethodHooks } from "./javaMethodResolver";
 import { withCompiledNames } from "../../kotlin/kotlinMethods";
 import type { FoundClasses, MethodObserver } from "./javaClassResolver";
@@ -63,8 +63,7 @@ import type { SetValue } from "../../../shared/frookySettings";
 type InstalledJavaHook = {
   hook: JavaHook;
   target: string;
-  className: string;
-  // Whether the object can have another class than `className`.
+  // Whether the object can have another class than `hookedClass`.
   namesReceiver: boolean;
   inArgDecoders: ParamDecoder<Java.Wrapper>[];
   outArgDecoders: ParamDecoder<Java.Wrapper>[];
@@ -160,11 +159,11 @@ function matchedClassOf(
   instance: Java.Wrapper,
   className: string,
 ): string | undefined {
-  const { classPattern, inheritedBy = [] } = hook;
-  if (!classPattern) return undefined;
+  const { hookedClass, isClassPattern, inheritedBy = [] } = hook;
+  if (!isClassPattern) return undefined;
   let matched = matchedClasses.get(className);
   if (matched === undefined) {
-    matched = compileClassPattern(classPattern).test(className)
+    matched = compileClassPattern(hookedClass).test(className)
       ? className
       : String(inheritedBy[receiverClasses.findIndex((classRef) => isInstanceOf(instance.$h, classRef))].$className);
     matchedClasses.set(className, matched);
@@ -367,7 +366,7 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
         continue;
       }
       if (this.hasFailed(hook)) continue;
-      const target = `${logTypeName(hookedClassName(hook))}.${hook.methodName}`;
+      const target = describeJavaHook(hook);
       let installedHook: InstalledJavaHook;
       let overload: HookedOverload;
       try {
@@ -383,7 +382,8 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
       // Copy-on-write so an in-flight call finishes with the hooks it started with.
       overload.hooks = [...overload.hooks, installedHook];
       hook.sameHookCalls?.addHook();
-      logger.info(`Hooked ${target}(${logTypeNames(hook.method.argumentTypes.map((t) => t.className ?? t.name))})${fromSource(source)}`);
+      const params = `(${logTypeNames(hook.method.argumentTypes.map((t) => t.className ?? t.name))})`;
+      logger.info(`Hooked ${describeJavaHook(hook, params)}${fromSource(source)}`);
       const { callerFilter } = hook.hookSettings;
       if (callerFilter) {
         logger.debug(`Caller filter on ${target}: records calls by their Java callers: ${JSON.stringify(callerFilter)}`);
@@ -534,8 +534,8 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
     return {
       hook,
       target,
-      className: hookedClassName(hook),
-      namesReceiver: hook.methodType === "instance" && (hook.inheritedBy !== undefined || !isFinalClass(hook.method.holder)),
+      namesReceiver:
+        hook.methodType === "instance" && (hook.hookedClass !== String(hook.method.holder.$className) || !isFinalClass(hook.method.holder)),
       inArgDecoders: argDecoders.in,
       outArgDecoders: argDecoders.out,
       retTypeDecoder,
@@ -862,10 +862,10 @@ export class JavaHookManager extends HookManager<JavaHookDeclaration, JavaHook, 
   }
 
   private receiverOf(installedHook: InstalledJavaHook, instance: Java.Wrapper): Receiver {
-    const { hook, className, namesReceiver } = installedHook;
+    const { hook, namesReceiver } = installedHook;
     const objectId = hook.methodType === "instance" ? javaIdentityHashCode(instance) : undefined;
     const receiverClass = namesReceiver ? classOfReceiver.of(instance.$h) : undefined;
     const matchedClass = receiverClass === undefined ? undefined : matchedClassOf(installedHook, instance, receiverClass);
-    return { objectId, matchedClass, objectClass: receiverClass === (matchedClass ?? className) ? undefined : receiverClass };
+    return { objectId, matchedClass, objectClass: receiverClass === (matchedClass ?? hook.hookedClass) ? undefined : receiverClass };
   }
 }

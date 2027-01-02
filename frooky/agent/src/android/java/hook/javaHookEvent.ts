@@ -4,10 +4,9 @@ import type { JavaCallTarget, JavaHookTarget } from "../../../shared/output/froo
 import type { MethodType } from "../../../shared/hook/hook";
 import type { HookStackTrace } from "../../../shared/platformStackTrace";
 import type { JavaHook } from "./javaHook";
-import { hookedClassName } from "./javaHook";
-import { toJavaOutput } from "./javaOutputTypes";
+import { describeJavaHook, implementingClassOf } from "./javaHook";
+import { toJavaEventValue } from "./javaOutputTypes";
 import { toJavaTypeName } from "../../../shared/input/inputJavaNames";
-import { logTypeName } from "../../../shared/logTypeName";
 
 export class JavaHookEvent extends HookEvent {
   declare protected readonly hook: JavaHook;
@@ -33,15 +32,11 @@ export class JavaHookEvent extends HookEvent {
   }
 
   get javaClass(): string {
-    return this.matchedClass ?? hookedClassName(this.hook);
+    return this.matchedClass ?? this.hook.hookedClass;
   }
 
   protected override targetVariant(): string | undefined {
     return this.matchedClass;
-  }
-
-  get declaringClass(): string | undefined {
-    return this.hook.inheritedBy && String(this.hook.method.holder.$className);
   }
 
   get method(): string {
@@ -56,28 +51,26 @@ export class JavaHookEvent extends HookEvent {
     return fridaTypes || this.objectClass === undefined ? this.objectClass : toJavaTypeName(this.objectClass);
   }
 
-  protected override outputValues(fridaTypes: boolean): Pick<HookEvent, "argsIn" | "argsOut" | "returnValue"> {
-    if (fridaTypes) return this;
-    return {
-      argsIn: this.argsIn?.map(toJavaOutput),
-      argsOut: this.argsOut?.map(toJavaOutput),
-      returnValue: this.returnValue && toJavaOutput(this.returnValue),
-    };
+  protected override outputValue<T extends DecodedValue>(decoded: T, fridaTypes: boolean): T {
+    return fridaTypes ? super.outputValue(decoded, fridaTypes) : toJavaEventValue(decoded);
   }
 
   protected override targetFields(fridaTypes: boolean): JavaCallTarget {
-    const { javaClass, declaringClass, method, methodType } = this;
-    if (fridaTypes) return { javaClass, declaringClass, method, methodType };
-    return { javaClass: toJavaTypeName(javaClass), declaringClass: declaringClass && toJavaTypeName(declaringClass), method, methodType };
+    const { javaClass, method, methodType } = this;
+    return { javaClass: fridaTypes ? javaClass : toJavaTypeName(javaClass), method, methodType };
   }
 
-  // With the types of the parameters, which tell the overloads of a method apart.
+  // With the class that has the code, which tells the hooks of an interface apart, and the types of the parameters, which tell the overloads
+  // of a method apart.
   static targetOf(hook: JavaHook, fridaTypes: boolean): JavaHookTarget {
-    const params = hook.method.argumentTypes.map((type) => String(type.className ?? type.name));
-    return { ...new JavaHookEvent(hook, undefined).targetFields(fridaTypes), params: fridaTypes ? params : params.map(toJavaTypeName) };
+    const shown = (type: string) => (fridaTypes ? type : toJavaTypeName(type));
+    const { javaClass, ...method } = new JavaHookEvent(hook, undefined).targetFields(fridaTypes);
+    const implementingClass = implementingClassOf(hook);
+    const params = hook.method.argumentTypes.map((type) => shown(String(type.className ?? type.name)));
+    return { javaClass, implementingClass: implementingClass && shown(implementingClass), ...method, params };
   }
 
   override describeTarget(): string {
-    return `${logTypeName(this.javaClass)}.${this.method}`;
+    return describeJavaHook(this.hook);
   }
 }

@@ -279,6 +279,7 @@ An app can define such a conversion for its own types too. frooky doesn't use it
 A recorded call goes through the [common steps](./events.md#capture-an-event). What is special in Swift:
 
 - **The `objectId`** is the address of the object in `x20`. Static methods, structs and enums have none.
+- **The `objectClass`** is the class of this object. A `static` or `class` method of a class has the class itself in `x20`, and the code of a protocol has the type in another register. Optimized code doesn't have to pass what a method doesn't use, so frooky checks that `x20` has the class of the method or a subclass of it. If the call doesn't say the type, e.g. for a struct, the event has the one with the code.
 - **An `inout` argument** is the address of the caller's variable. frooky reads the variable before and after the call.
 - **A thrown error** is in an object that is also an `NSError`, from which frooky takes the text. The type is that of the error in it, e.g. `MyApp.LoginError`, or for an error from Objective-C its domain. A typed throw (`throws(E)`) has no such object, so the bridge reads the error like any other value of the type `E`.
 

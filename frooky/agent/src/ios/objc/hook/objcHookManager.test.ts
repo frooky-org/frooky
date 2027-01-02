@@ -2,6 +2,7 @@ import ObjC from "frida-objc-bridge";
 import type { AgentContext } from "../../../shared/hook/agentContext";
 import { DEFAULT_DECODER_SETTINGS, DEFAULT_HOOK_SETTINGS, DEFAULT_BASE_DECODER_SETTINGS } from "../../../shared/defaultValues";
 import type { ObjcHookDeclaration } from "../../../shared/hook/hookDeclaration";
+import type { ObjcHookTarget } from "../../../shared/output/frookyOutput";
 import type { LaterHooks, Resolution } from "../../../shared/hook/hookManager";
 import { isWaiting } from "../../../shared/hook/hookManager";
 import type { InputParam } from "../../../shared/input/inputDecodableTypes";
@@ -10,6 +11,7 @@ import { readTypes } from "../../../shared/input/inputTypes";
 import { logger } from "../../../shared/logger";
 import { sleepMilliseconds } from "../../../shared/utils";
 import type { ObjcHook } from "./objcHook";
+import { implementingClassOf } from "./objcHook";
 import type { ObjcHookOptions } from "./objcHookManager";
 import { ObjcHookManager } from "./objcHookManager";
 import { moduleRegistry } from "../../../shared/gum/moduleRegistry";
@@ -236,6 +238,9 @@ async function eventsOf(
   return events;
 }
 
+// The class that has the code.
+const holderOf = (hook: ObjcHook): string => implementingClassOf(hook) ?? hook.objcClass;
+
 describe("ObjcHookManager", () => {
   let instance: ObjC.Object;
 
@@ -398,7 +403,7 @@ describe("ObjcHookManager", () => {
       const hooksOf = async (objcClass: string) => {
         const [hooks, messages] = await resolveWithWarnings(manager, [objcHook("-add:to:", { objcClass })]);
         expect(messages).toEqual([]);
-        return hooks.map((hook) => [hook.objcClass, hook.declaringClass]);
+        return hooks.map((hook) => [hook.objcClass, implementingClassOf(hook)]);
       };
 
       expect(await hooksOf(CLASS_NAME)).toEqual([[CLASS_NAME, undefined]]);
@@ -422,8 +427,8 @@ describe("ObjcHookManager", () => {
       const declarations = ["-UUIDString", "-UUIDS*"].map((method) => objcHook(method, { objcClass: "NSUUID" }));
       const [byName, byPattern] = (await resultsOf(await manager.resolveHooks(declarations))) as ObjcHook[][];
       try {
-        expect(byName.map((hook) => hook.objcClass)).toContain(name);
-        expect(byPattern.map((hook) => hook.objcClass)).toContain(name);
+        expect(byName.map(holderOf)).toContain(name);
+        expect(byPattern.map(holderOf)).toContain(name);
         expect(manager.registerHooks([...byName, ...byPattern])).toBe(byName.length + byPattern.length);
         expect(initialized).toBe(0);
       } finally {
@@ -442,7 +447,7 @@ describe("ObjcHookManager", () => {
         const [everyClass, implementing] = await Promise.all(
           ["*", "NSURLSessionDelegate"].map(async (objcClass) => {
             const [hooks] = await resultsOf(await manager.resolveHooks([objcHook(selector, { objcClass })]));
-            return hooks!.map((hook) => hook.objcClass);
+            return hooks!.map(holderOf);
           }),
         );
 
@@ -472,7 +477,7 @@ describe("ObjcHookManager", () => {
         objcHook("-*", { objcClass: "NSSet" }),
         objcHook("-count", { objcClass: "NSSet" }),
       ]);
-      const overriding = hooks.filter((hook) => hook.objcClass !== "NSSet").length;
+      const overriding = hooks.filter((hook) => holderOf(hook) !== "NSSet").length;
 
       expect(hooks.length).toBeGreaterThan(100);
       expect(messages).toHaveLength(1);
@@ -502,7 +507,7 @@ describe("ObjcHookManager", () => {
       for (const objcClass of [MANGLED_NAME, "FrookyTestApp.Session"]) {
         const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-echo:", { objcClass })]));
 
-        expect(hooks?.map((hook) => [hook.objcClass, hook.declaringClass])).toEqual([[SwiftClass.$className, CLASS_NAME]]);
+        expect(hooks?.map((hook) => [hook.objcClass, implementingClassOf(hook)])).toEqual([[SwiftClass.$className, CLASS_NAME]]);
       }
     });
 
@@ -802,6 +807,32 @@ describe("ObjcHookManager", () => {
       expect(events[0].returnValue!.value).toEqual({ type: "NSString", value: "Welcome OWASP MASCon" });
     });
 
+    it("shows the class of an object as objectClass if the declared type doesn't name it", async () => {
+      const shownOf = async (type: string, object: ObjC.Object | NativePointer, settings = {}) => {
+        const params = normalizeInputParams([[type, "value", settings]], DEFAULT_DECODER_SETTINGS);
+        const [event] = await eventsOf(objcHook("-echo:", { params }), () => instance.echo_(object));
+        return JSON.parse(event.toJsonText()).argsIn[0];
+      };
+      const text = nsString("alice");
+      const [object, id] = [ObjC.classes.NSObject.alloc().init(), { type: "id", name: "value" }];
+      const shownObject = `NSObject@${object.handle}`;
+
+      expect(await shownOf("id", text)).toEqual({ ...id, objectClass: "NSString", value: "alice" });
+      expect(await shownOf("NSString *", text)).toEqual({ type: "NSString *", name: "value", value: "alice" });
+      expect(await shownOf("NSObject *", text)).toEqual({ type: "NSObject *", name: "value", objectClass: "NSString", value: "alice" });
+      expect(await shownOf("id", ObjC.classes.NSArray.arrayWithObject_(text))).toEqual({
+        ...id,
+        objectClass: "NSArray",
+        value: [{ type: "NSString", value: "alice" }],
+      });
+      expect(await shownOf("id", NULL)).toEqual({ ...id, value: null });
+      expect(await shownOf("id", text, { decoder: "string" })).toEqual({ ...id, value: "alice" });
+      // Its class and address, and a text of the app that looks like this.
+      expect(await shownOf("id", object)).toEqual({ ...id, value: shownObject });
+      expect(await shownOf("id", nsString(shownObject))).toEqual({ ...id, objectClass: "NSString", value: shownObject });
+      object.release();
+    });
+
     it("decodes an object that is declared by the name of a typedef, e.g. of NSString *", async () => {
       for (const type of ["NSNotificationName", "NSErrorDomain", "FrookyTestKey"]) {
         const params = normalizeInputParams([[type, "value"]], DEFAULT_DECODER_SETTINGS);
@@ -851,8 +882,8 @@ describe("ObjcHookManager", () => {
           inheriting.add_to_(3, 4);
         });
 
-        const calls = events.map((event) => [event.objcClass, event.declaringClass, event.returnValue?.value]);
-        expect(new Set(calls.map(String))).toEqual(new Set([[inheriting.$className, CLASS_NAME, 7].join()]));
+        const calls = events.map((event) => [event.objcClass, event.objectClass, event.returnValue?.value]);
+        expect(new Set(calls.map(String))).toEqual(new Set([[inheriting.$className, undefined, 7].join()]));
       } finally {
         inheriting.release();
       }
@@ -869,8 +900,8 @@ describe("ObjcHookManager", () => {
           swift.scale_(3);
         });
 
-        const calls = events.map((event) => [event.objcClass, event.declaringClass, event.returnValue?.value].join());
-        expect([...new Set(calls)].sort()).toEqual([`${INHERITING_NAME},${CLASS_NAME},4`, `${SwiftClass.$className},${CLASS_NAME},6`].sort());
+        const calls = events.map((event) => [event.objcClass, event.returnValue?.value].join());
+        expect([...new Set(calls)].sort()).toEqual([`${INHERITING_NAME},4`, `${SwiftClass.$className},6`].sort());
       } finally {
         inheriting.release();
         swift.release();
@@ -901,7 +932,15 @@ describe("ObjcHookManager", () => {
       });
 
       expect(new Set(events.map((event) => event.objcClass))).toEqual(new Set([InheritingClass.$className]));
-      expect(events[0].declaringClass).toBe(CLASS_NAME);
+      expect(events[0].objectClass).toBeUndefined();
+    });
+
+    it("names the subclass that a class method was called on, without an objectId", async () => {
+      const events = await eventsOf(objcHook("+version"), () => InheritingClass.version());
+
+      const { objcClass, objectClass, ...others } = JSON.parse(events[0].toJsonText());
+      expect([objcClass, objectClass]).toEqual([CLASS_NAME, INHERITING_NAME]);
+      expect(others).not.toHaveProperty("objectId");
     });
 
     it("shows the return value of a method that returns nothing as void", async () => {
@@ -1262,8 +1301,8 @@ describe("ObjcHookManager", () => {
         return objcClass;
       }
 
-      // The events of one call on each object: the class, the superclass that has the code, the class of the object if it is another
-      // one, and the returned number.
+      // The events of one call on each object: the class of the hook file, the class of the object if it is another one, and the returned
+      // number.
       async function recordedBy(objcClass: string, method = "-step:", includeSubclasses = false): Promise<string[]> {
         const calls = Object.entries(objects).map(([name, object]) => [name, object.step_(1)]);
         expect(calls).toEqual([["Top", 2], ["Mid", 2], ["Low", 3], ["CallingLow", 20], ...(canWriteCode ? [["JumpingLow", 7]] : [])]);
@@ -1271,32 +1310,42 @@ describe("ObjcHookManager", () => {
         const events = await eventsOf(objcHook(method, { objcClass: nameOf(objcClass), includeSubclasses }), () => {
           for (const object of Object.values(objects)) object.step_(1);
         });
-        const recorded = events.map(({ objectId, objcClass, declaringClass, objectClass, returnValue }) => {
-          const [inherited, other] = [declaringClass, objectClass].map(shortName);
-          const parts = [shortName(objcClass), inherited && `from ${inherited}`, other && `on ${other}`, `= ${returnValue?.value}`];
+        const recorded = events.map(({ objectId, objcClass, objectClass, returnValue }) => {
+          const parts = [shortName(objcClass), objectClass && `on ${shortName(objectClass)}`, `= ${returnValue?.value}`];
           return `${names.get(objectId!)}: ${parts.filter(Boolean).join(" ")}`;
         });
         return [...new Set(recorded)].sort();
       }
+
+      // The calls of the classes with code of their own, for a hook on `named`.
+      const below = (named: string) =>
+        possible([`CallingLow: ${named} on CallingLow = 20`, `JumpingLow: ${named} on JumpingLow = 7`, `Low: ${named} on Low = 3`]);
+
+      it("name the closest class that a pattern matches, and never the pattern", async () => {
+        // Top and JumpingLow, and the classes below Top.
+        expect(await recordedBy("*p*", "-step:", true)).toEqual([
+          "CallingLow: Top on CallingLow = 20",
+          ...possible(["JumpingLow: JumpingLow = 7"]),
+          "Low: Top on Low = 3",
+          "Mid: Top on Mid = 2",
+          "Top: Top = 2",
+        ]);
+      });
 
       it("are all that run the code of the named class, its own or the closest one that it inherits", async () => {
         // The first one is the call of `super`.
         expect(await recordedBy("Top")).toEqual(
           possible(["CallingLow: Top on CallingLow = 2", "JumpingLow: Top on JumpingLow = 7", "Mid: Top on Mid = 2", "Top: Top = 2"]),
         );
-        expect(await recordedBy("Mid")).toEqual(
-          possible(["CallingLow: Mid from Top on CallingLow = 2", "JumpingLow: Mid from Top on JumpingLow = 7", "Mid: Mid from Top = 2"]),
-        );
+        expect(await recordedBy("Mid")).toEqual(possible(["CallingLow: Mid on CallingLow = 2", "JumpingLow: Mid on JumpingLow = 7", "Mid: Mid = 2"]));
         expect(await recordedBy("Low")).toEqual(["Low: Low = 3"]);
         expect(await recordedBy("CallingLow")).toEqual(["CallingLow: CallingLow = 20"]);
       });
 
       it("are also those of the subclasses' own versions with includeSubclasses, and a call of super isn't recorded again", async () => {
-        const below = possible(["CallingLow: CallingLow = 20", "JumpingLow: JumpingLow = 7", "Low: Low = 3"]);
-
-        expect(await recordedBy("Top", "-step:", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
-        expect(await recordedBy("Top", "-st*", true)).toEqual([...below, "Mid: Top on Mid = 2", "Top: Top = 2"]);
-        expect(await recordedBy("Mid", "-step:", true)).toEqual([...below, "Mid: Mid from Top = 2"]);
+        expect(await recordedBy("Top", "-step:", true)).toEqual([...below("Top"), "Mid: Top on Mid = 2", "Top: Top = 2"]);
+        expect(await recordedBy("Top", "-st*", true)).toEqual([...below("Top"), "Mid: Top on Mid = 2", "Top: Top = 2"]);
+        expect(await recordedBy("Mid", "-step:", true)).toEqual([...below("Mid"), "Mid: Mid = 2"]);
         expect(await recordedBy("Low", "-step:", true)).toEqual(["Low: Low = 3"]);
       });
 
@@ -1327,9 +1376,7 @@ describe("ObjcHookManager", () => {
       });
 
       it("are those of every subclass for a method that the named class leaves to them, each once", async () => {
-        expect(await recordedBy("Root")).toEqual(
-          possible(["CallingLow: CallingLow = 20", "JumpingLow: JumpingLow = 7", "Low: Low = 3", "Mid: Top on Mid = 2", "Top: Top = 2"]),
-        );
+        expect(await recordedBy("Root")).toEqual([...below("Root"), "Mid: Root on Mid = 2", "Top: Root on Top = 2"]);
       });
     });
 
@@ -1343,17 +1390,20 @@ describe("ObjcHookManager", () => {
 
       beforeAll(() => {
         const declared = { retType: "int", argTypes: [] } as ObjC.ProtocolMethodSpec;
-        const store = ObjC.registerProtocol({ name: nameOf("Store"), methods: { "- save": declared, "- refresh": { ...declared, optional: true } } });
+        const store = ObjC.registerProtocol({
+          name: nameOf("Store"),
+          methods: { "- save": declared, "- refresh": { ...declared, optional: true }, "+ limit": declared },
+        });
         const register = (name: string, superclass: ObjC.Object, methods: Record<string, ObjC.MethodSpec<any>>, protocols: ObjC.Protocol[] = []) => {
           const objcClass = ObjC.registerClass({ name: nameOf(name), super: superclass, methods, protocols });
           registered.push(objcClass);
           return objcClass;
         };
         const { NSObject } = ObjC.classes;
-        const Cache = register("Cache", NSObject, { "- save": method(1) });
+        const Cache = register("Cache", NSObject, { "- save": method(1), "+ limit": method(10) });
         const TokenCache = register("TokenCache", Cache, {}, [store]);
         register("SecureCache", TokenCache, { "- save": method(2) });
-        register("TokenFile", NSObject, { "- save": method(3), "- refresh": method(4) }, [store]);
+        register("TokenFile", NSObject, { "- save": method(3), "- refresh": method(4), "+ limit": method(20) }, [store]);
         // Has the methods, but doesn't declare the protocol.
         register("OldFile", NSObject, { "- save": method(5), "- refresh": method(6) });
         objects = registered.map((objcClass) => objcClass.alloc().init());
@@ -1363,19 +1413,52 @@ describe("ObjcHookManager", () => {
         const events = await eventsOf(objcHook(`-${selector}`, { objcClass }), () => {
           for (const object of objects) if (object.respondsToSelector_(ObjC.selector(selector))) object[selector]();
         });
-        const recorded = events.map(({ objcClass, declaringClass, objectClass, returnValue }) => {
-          const [inherited, other] = [declaringClass, objectClass].map(shortName);
-          return [shortName(objcClass), inherited && `from ${inherited}`, other && `on ${other}`, `= ${returnValue?.value}`]
-            .filter(Boolean)
-            .join(" ");
-        });
+        const recorded = events.map(({ objcClass, objectClass, returnValue }) =>
+          [shortName(objcClass), objectClass && `on ${shortName(objectClass)}`, `= ${returnValue?.value}`].filter(Boolean).join(" "),
+        );
         return [...new Set(recorded)].sort();
       }
 
       it("are all on their objects, also of an inherited method, but not those of other classes", async () => {
-        expect(await recordedBy(nameOf("Store"), "save")).toEqual(["SecureCache = 2", "Store from Cache on TokenCache = 1", "TokenFile = 3"]);
-        expect(await recordedBy(nameOf("Store"), "refresh")).toEqual(["TokenFile = 4"]);
+        expect(await recordedBy(nameOf("Store"), "save")).toEqual(["Store on SecureCache = 2", "Store on TokenCache = 1", "Store on TokenFile = 3"]);
+        expect(await recordedBy(nameOf("Store"), "refresh")).toEqual(["Store on TokenFile = 4"]);
         expect(await recordedBy(nameOf("TokenFile"), "save")).toEqual(["TokenFile = 3"]);
+      });
+
+      it("name the class that a class method was called on, without an objectId", async () => {
+        const [Cache, TokenCache, SecureCache, TokenFile] = registered;
+        const events = await eventsOf(objcHook("+limit", { objcClass: nameOf("Store") }), () => {
+          for (const objcClass of [Cache, TokenCache, SecureCache, TokenFile]) objcClass.limit();
+        });
+
+        const recorded = events.map(({ objcClass, objectClass, objectId, returnValue }) =>
+          [shortName(objcClass), shortName(objectClass), objectId ?? "no object", returnValue?.value].join(", "),
+        );
+        expect([...new Set(recorded)].sort()).toEqual([
+          "Store, SecureCache, no object, 10",
+          "Store, TokenCache, no object, 10",
+          "Store, TokenFile, no object, 20",
+        ]);
+      });
+
+      it("don't name the class that has the code, which tells their hooks apart in the records and in the log", async () => {
+        const events: ObjcHookEvent[] = [];
+        const agent = { addEventToLog: (event: ObjcHookEvent) => events.push(event) } as unknown as AgentContext;
+        const manager = new ObjcHookManager(stackTrace, agent);
+        const [hooks] = await resultsOf(await manager.resolveHooks([objcHook("-save", { objcClass: nameOf("Store") })]));
+        const save = () => objects.forEach((object) => object.save());
+        manager.registerHooks(hooks!);
+        try {
+          const records = hooks!.map((hook) => manager.hookTarget(hook, false) as ObjcHookTarget);
+          const named = records.map(({ objcClass, implementingClass }) => `${shortName(objcClass)} ${shortName(implementingClass)}`);
+          expect(named.sort()).toEqual(["Store Cache", "Store SecureCache", "Store TokenFile"]);
+          expect(new Set(hooks!.map((hook) => manager.describeInstalledHook(hook))).size).toBe(3);
+          await untilHooked(save, () => events.length > 0);
+        } finally {
+          manager.unregisterHooks(hooks!);
+        }
+        const fields = new Set(events.flatMap((event) => Object.keys(JSON.parse(event.toJsonText(true)))));
+        expect([...fields].filter((field) => field.endsWith("Class"))).toEqual(["objcClass", "objectClass"]);
       });
 
       it("are found by the name of a protocol of iOS, also if iOS has a class of this name", async () => {
@@ -1391,7 +1474,11 @@ describe("ObjcHookManager", () => {
           session[`- ${selector}`](NULL, NULL, NULL),
         );
 
-        expect(events.map(({ objcClass, method }) => [objcClass, method])[0]).toEqual([nameOf("Session"), `-${selector}`]);
+        expect(events.map(({ objcClass, objectClass, method }) => [objcClass, objectClass, method])[0]).toEqual([
+          "NSURLSessionDelegate",
+          nameOf("Session"),
+          `-${selector}`,
+        ]);
       });
 
       it("say in a warning if no class that implements the protocol has the method", async () => {
@@ -1412,11 +1499,26 @@ describe("ObjcHookManager", () => {
       const recorded = async (method: string, objcClass: string, object: ObjC.Object, call: () => void, includeSubclasses?: boolean) =>
         (await eventsOf(objcHook(method, { objcClass, includeSubclasses }), call))
           .filter(({ objectId }) => objectId === object.handle.toString())
-          .map((event) => event.objcClass);
+          .map(({ objcClass, objectClass }) => [objcClass, objectClass]);
       const copy = () => pasteboard.setString_(nsString("secret"));
 
-      expect(await recorded("-UUIDString", "NSUUID", uuid, () => uuid.UUIDString())).toEqual(["__NSConcreteUUID"]);
-      expect(await recorded("-setString:", "UIPasteboard", pasteboard, copy, true)).toEqual(["_UIConcretePasteboard"]);
+      expect(await recorded("-UUIDString", "NSUUID", uuid, () => uuid.UUIDString())).toEqual([["NSUUID", "__NSConcreteUUID"]]);
+      expect(await recorded("-setString:", "UIPasteboard", pasteboard, copy, true)).toEqual([["UIPasteboard", "_UIConcretePasteboard"]]);
+    });
+
+    it("of NSData name the private subclass of the object, whether this or NSData has the code", async () => {
+      const data = ObjC.classes.NSData.dataWithBytes_length_(Memory.allocUtf8String("frooky"), 6);
+      const privateClass = data.$className;
+      const path = `${Process.getTmpDir()}/frooky-data`;
+      const recorded = async (method: string, call: () => void) => {
+        const events = await eventsOf(objcHook(method, { objcClass: "NSData" }), call);
+        const { objcClass, objectClass } = events.find(({ objectId }) => objectId === data.handle.toString())!;
+        return [objcClass, objectClass];
+      };
+
+      expect(privateClass).toMatch(/^_/);
+      expect(await recorded("-length", () => data.length())).toEqual(["NSData", privateClass]);
+      expect(await recorded("-writeToFile:atomically:", () => data.writeToFile_atomically_(nsString(path), 1))).toEqual(["NSData", privateClass]);
     });
 
     it("of an initializer have the class of the object that it was called on, also if it returns another one", async () => {
@@ -1793,7 +1895,7 @@ describe("ObjcHookManager", () => {
       expect(swizzled).toEqual(swizzled.map(() => true));
       const modulesOfAttempts = attached.map((address) => moduleRegistry.findByAddress(ptr(address))?.name);
       expect(modulesOfAttempts).toEqual([...new Set(modulesOfAttempts)]);
-      expect(debug.filter((message) => message.startsWith("+[NSString "))).toEqual([
+      expect(debug.filter((message) => /^\+\[NSString \S+\]: /.test(message))).toEqual([
         "+[NSString stringWithUTF8String:]: swizzled, as the Interceptor can't patch its implementation: unable to intercept function",
         `+[NSString stringWithString:]: swizzled, as the Interceptor failed to patch an implementation in ${modules[0]}`,
       ]);

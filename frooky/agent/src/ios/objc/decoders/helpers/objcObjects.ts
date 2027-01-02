@@ -28,7 +28,7 @@ export const classOfType = (type: string): NativePointer | undefined => infoOf(t
 
 const UNTYPED = /^(id|instancetype)\b/;
 
-const withoutGenericArgs = (name: string): string => {
+export const withoutGenericArgs = (name: string): string => {
   const shorter = name.replace(/<(?:->|[^<>])*>/g, "");
   return shorter === name ? name : withoutGenericArgs(shorter);
 };

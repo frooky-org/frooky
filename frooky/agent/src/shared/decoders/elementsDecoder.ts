@@ -82,7 +82,7 @@ export class MapDecoder extends BaseDecoder {
     const { resolver } = this.context;
     const type = resolver.runtimeType(declared)?.(key) ?? declared!;
     const converter = resolver.converterOf(type, {});
-    return converter.can("reference") ? String(converter.toReference(key)) : JSON.stringify(value);
+    return converter.can("reference", "classAndId") ? String(converter.toReference(key)) : JSON.stringify(value);
   }
 }
 

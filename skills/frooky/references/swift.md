@@ -27,7 +27,7 @@ hookCollections:
 ## Types and Methods
 
 - **`swiftType` names a class, a struct, an enum or a protocol.** frooky finds out which one it is, and events have it in `swiftKind`.
-- **A protocol stands for every type that implements it,** and for its own code in an extension, e.g. `CryptoKit.HashFunction` with `finalize()` for all hash functions of CryptoKit. In the event, `swiftType` is the type whose code ran. If this is the protocol, `objectClass` is the type that uses it. A pattern in `swiftType` finds no protocols.
+- **A protocol stands for every type that implements it,** and for its own code in an extension, e.g. `CryptoKit.HashFunction` with `finalize()` for all hash functions of CryptoKit. In the event, `swiftType` is the protocol, and `objectClass` the type that the method was called on, also for a `static` method. A pattern in `swiftType` finds no protocols.
 - **A type is named `<Module>.<Type>`**, e.g. `Foundation.URL` or `MyApp.LoginViewModel`. Without the module, the types of this name in every module are hooked. A nested type is named as in Swift, e.g. `CryptoKit.Insecure.MD5`. A `*` matches any characters.
 - **A method is written as in Swift's documentation:**
 

@@ -31,10 +31,11 @@ class TestReleaseApp:
 
         [user_id] = find_matched_events({"javaClass": MASTG_CLASS, "method": "receiveUserId-sbwRR9c"})
         assert user_id["returnValue"]["value"] == "user-42"
-        assert [(user, result["value"]) for user, result in calls("loadCachedToken")] == [("alice", "cached-alice")]
+        assert calls("loadCachedToken") == [("alice", "cached-alice")]
         # Without the names of Kotlin's classes, frooky can't tell that the result comes later.
-        assert [(user, result["value"]) for user, result in calls("refreshToken")] == [("alice", "COROUTINE_SUSPENDED"), (None, "refreshed-alice")]
-        assert [(user, result["value"]) for user, result in calls("fetchToken")] == [("alice", "COROUTINE_SUSPENDED")]
+        assert calls("refreshToken") == [("alice", "COROUTINE_SUSPENDED"), (None, "refreshed-alice")]
+        assert calls("fetchToken") == [("alice", "COROUTINE_SUSPENDED")]
 
         [override] = find_matched_events({"method": "shouldOverrideUrlLoading"})
-        assert override["javaClass"] not in ("android.webkit.WebViewClient", "org.owasp.mastestapp.AppWebViewClient")
+        assert override["javaClass"] == "android.webkit.WebViewClient"
+        assert override["objectClass"] not in ("android.webkit.WebViewClient", "org.owasp.mastestapp.AppWebViewClient")

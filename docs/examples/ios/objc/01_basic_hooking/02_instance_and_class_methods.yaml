@@ -21,5 +21,5 @@ hookCollections:
 
 # Expected events:
 #   +makeToken:    no objectId, argsIn [{type: long long, value: 8}],
-#                  returnValue {type: id, value: {type: NSString, value: "tttttttt"}}
+#                  returnValue {type: id, objectClass: NSString, value: "tttttttt"}
 #   -receiveBool:  an objectId, argsIn [{type: BOOL, value: true}], returnValue {type: BOOL, value: true}

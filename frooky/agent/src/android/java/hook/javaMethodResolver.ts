@@ -252,7 +252,7 @@ class MethodResolution {
     const wanted = this.overridableMembersOf(type, name);
     if (wanted.length === 0) return;
     const own = implementationsIn(subtype, name, wanted);
-    for (const method of own) this.add(method, name, this.hasClassPattern ? subtype : type);
+    for (const method of own) this.add(method, name, type, this.hasClassPattern ? subtype : type);
     if (own.length > 0 || !isInterface(type)) return;
 
     // The first class to implement the interface can inherit the code from a superclass that doesn't implement it.
@@ -274,18 +274,22 @@ class MethodResolution {
     return members;
   }
 
+  // The closest first.
   private typesOf(subtype: Java.Wrapper): readonly Java.Wrapper[] {
     const { allTypes } = this.found;
     if (allTypes.length === 1) return allTypes;
-    const supertypes = new Set([...superclassesOf(subtype), ...interfacesOf(subtype)].map(({ $className }) => String($className)));
-    return allTypes.filter(({ $className }) => supertypes.has(String($className)));
+    const supertypes = [...new Set([...superclassesOf(subtype), ...interfacesOf(subtype)].map(({ $className }) => String($className)))];
+    return supertypes.flatMap((name) => allTypes.filter(({ $className }) => String($className) === name));
   }
 
-  // For the calls on every object that runs this code.
-  private add(method: Java.Method, name: string, declaringClass: Java.Wrapper): void {
+  // For the calls on every object that runs this code. If it is the one of several types, the events name the closest.
+  private add(method: Java.Method, name: string, type: Java.Wrapper, declaringClass = type): void {
     const known = this.hooks.get(method.handle.toString());
-    if (known) known.inheritedBy = known.classPattern = undefined;
-    else this.create(method, name, declaringClass);
+    if (!known) this.create(method, name, declaringClass, { hookedClass: String(type.$className) });
+    else if (known.inheritedBy) {
+      known.hookedClass = String(type.$className);
+      known.inheritedBy = known.isClassPattern = undefined;
+    }
   }
 
   private addInherited(method: Java.Method, name: string, type: Java.Wrapper): void {
@@ -293,7 +297,8 @@ class MethodResolution {
     if (!known) {
       // Constants are those of the class in the hook file.
       const declaringClass = this.hasClassPattern ? method.holder : type;
-      this.create(method, name, declaringClass, { inheritedBy: [type], ...(this.hasClassPattern && { classPattern: this.declaration.javaClass }) });
+      const hookedClass = this.hasClassPattern ? this.declaration.javaClass : String(type.$className);
+      this.create(method, name, declaringClass, { hookedClass, inheritedBy: [type], ...(this.hasClassPattern && { isClassPattern: true }) });
     } else if (known.inheritedBy && !known.inheritedBy.includes(type)) known.inheritedBy = [...known.inheritedBy, type];
   }
 
@@ -301,7 +306,7 @@ class MethodResolution {
     method: Java.Method,
     methodName: string,
     declaringClass: Java.Wrapper,
-    inherited?: Pick<JavaHook, "inheritedBy" | "classPattern">,
+    hookedAs: Pick<JavaHook, "hookedClass" | "inheritedBy" | "isClassPattern">,
   ): void {
     const { declaration } = this;
     const holder = String(method.holder.$className);
@@ -317,7 +322,7 @@ class MethodResolution {
       methodName,
       methodType,
       method,
-      ...inherited,
+      ...hookedAs,
       sameHookCalls: javaSameHookCalls(declaration, methodType, methodName, holder),
       params: buildParams(method, declaration, declaringClass),
       ...(returns && { returns }),

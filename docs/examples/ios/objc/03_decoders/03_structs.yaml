@@ -18,5 +18,5 @@ hookCollections:
 
 # Expected events:
 #   argsIn [{type: struct CGRect, value: {origin: {x: 1, y: 2}, size: {width: 3, height: 4}}},
-#           {type: id, value: {type: NSString, value: "rect"}}]
-#   returnValue {type: id, value: {type: NSString, value: "rect: 3.0x4.0"}}
+#           {type: id, objectClass: NSString, value: "rect"}]
+#   returnValue {type: id, objectClass: NSString, value: "rect: 3.0x4.0"}

@@ -232,13 +232,11 @@ The two events, without their other fields and arguments:
     {
       "type": "java.security.Key",
       "name": "key",
+      "objectClass": "javax.crypto.spec.SecretKeySpec",
       "value": {
-        "type": "javax.crypto.spec.SecretKeySpec",
-        "value": {
-          "algorithm": "AES",
-          "encoded": "0x000102030405060708090a0b0c0d0e0f",
-          "format": "RAW"
-        }
+        "algorithm": "AES",
+        "encoded": "0x000102030405060708090a0b0c0d0e0f",
+        "format": "RAW"
       },
       "objectId": "75da55a"
     }

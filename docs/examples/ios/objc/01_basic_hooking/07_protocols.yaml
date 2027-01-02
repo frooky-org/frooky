@@ -24,4 +24,5 @@ hookCollections:
           - [NSData *, data]
 
 # Expected events:
-#   -URLSession:dataTask:didReceiveData:  objcClass MASTestApp.MastgDownload, data "frooky"
+#   -URLSession:dataTask:didReceiveData:  objcClass NSURLSessionDataDelegate, objectClass MASTestApp.MastgDownload,
+#                                         data "frooky"

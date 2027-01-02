@@ -35,7 +35,7 @@ export function ruleFor(type: string): TypeRule<NativePointer> {
     return {
       decoder: hasOwnDescription(info.handle) ? "string" : "reference",
       text: description,
-      reference: (object) => `${shownName(info)}@${String(object)}`,
+      classAndId: (object) => `${shownName(info)}@${String(object)}`,
       identity,
     };
   }

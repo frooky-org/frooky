@@ -1,4 +1,5 @@
 import type { DecodedValue } from "../decoders/framework/decodedValue";
+import { decodedValueOf, withObjectClass, withType } from "../decoders/framework/decodedValue";
 import type { SetBytes } from "../frookySettings";
 import { integerBits, isSetBytes, isSetMap, setBytes, setInteger, setNumber, withSetValue } from "./setValue";
 
@@ -46,6 +47,22 @@ describe("withSetValue()", () => {
       originalValue: "a.OldKey",
       value: "a.NewKey",
       objectId: "def",
+    });
+  });
+
+  it("has the class of the new object, and the one that it replaces has its own", () => {
+    const valueOf = (type: string, value: unknown) => decodedValueOf("java.lang.Object", "key", withType(type, value));
+    const shown = withObjectClass(withSetValue(valueOf("java.util.ArrayList", ["a"]), valueOf("java.lang.String", "b")));
+
+    expect(JSON.stringify(shown)).toBe(
+      '{"type":"java.lang.Object","name":"key","originalValue":{"type":"java.util.ArrayList","value":["a"]},"objectClass":"java.lang.String","value":"b"}',
+    );
+    expect(JSON.parse(JSON.stringify(withObjectClass(withSetValue(original, valueOf("java.lang.String", "b")))))).toEqual({
+      type: "java.lang.Object",
+      name: "key",
+      originalValue: "a.OldKey",
+      objectClass: "java.lang.String",
+      value: "b",
     });
   });
 
