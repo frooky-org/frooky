@@ -96,11 +96,10 @@ describe("JNI references", () => {
     });
 
     it("take the decoders of a String and a byte[]", () => {
-      const sha256OfHi = "3639efcd08abb273b1619e82e78c29a7df02c1051b1820e99fc395dcaa3326b8";
+      const sha256OfHi = { sha256: "3639efcd08abb273b1619e82e78c29a7df02c1051b1820e99fc395dcaa3326b8" };
       expect(["hex", "sha256"].map((decoder) => valueOf("jstring", string("Hi"), decoder as DecoderChoice))).toEqual(["0x4869", sha256OfHi]);
       expect(["hex", "sha256"].map((decoder) => valueOf("jbyteArray", bytes(72, 105), decoder as DecoderChoice))).toEqual(["0x4869", sha256OfHi]);
       expect(valueOf("jstring", string("Hi"), "hex", { maxLength: 1 })).toBe("0x48...");
-      expect(valueOf("jstring", string("SGk="), "base64")).toBe("Hi");
     });
 
     it("let a slice select a part of the bytes", () => {

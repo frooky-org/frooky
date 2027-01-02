@@ -285,6 +285,10 @@ class TestLoadHookConfigs:
             ({"a.B": {"decoder": "call"}}, ".a.B.decoder: 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": "hashCode"}}, ".a.B.decoder: the id of an object is a setting, next to any decoder, i.e. { objectId: true }"),
             ({"a.B": {"decoder": "objectId"}}, ".a.B.decoder: the id of an object is a setting, next to any decoder, i.e. { objectId: true }"),
+            (
+                {"a.B": {"decoder": "base64"}},
+                ".a.B.decoder: frooky has no decoder for Base64, as an event shows what the app passes. Leave it out, and hook the method that decodes the text, e.g. 'decode' of android.util.Base64, to see what it returns",
+            ),
             ({"a.B": {"decoder": "getters"}}, ".a.B.decoder: 'getters' is called 'call'. 'call' needs the methods to call, e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"getters": ["getName"]}}}, ".a.B.decoder: 'getters' is called 'call', e.g. { call: [getName, isAdmin] }"),
             ({"a.B": {"decoder": {"fields": ["token"], "constant": {"A": 1}}}}, ".a.B.decoder: a value has one decoder, not 'fields' and 'constant'. Only 'fields' and 'call' can be combined"),
@@ -939,7 +943,7 @@ class TestForms:
     @pytest.mark.parametrize("collection", [{"javaClass": "Foo"}, {"module": "libc.so"}, {"objcClass": "Foo"}, {"swiftType": "Foo"}])
     def test_accepts_the_shared_decoders_in_every_kind_of_hook(self, collection):
         native = "module" in collection
-        for decoder in ("string", "base64", "hex", "sha256", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):
+        for decoder in ("string", "hex", "sha256", "fields", "elements", {"constant": {"ONE": 1}}, {"bitmask": {"ONE": 1}}, {"fields": ["size", ["mode", "m", {"decoder": "hex"}]]}):
             returns = ["int", {"decoder": decoder}] if native else {"decoder": decoder}
             self.validate(collection, {"symbol" if native else "method": "f", "params": [["Foo", "x", {"decoder": decoder}]], "returns": returns})
 

@@ -74,8 +74,8 @@ describe("certificates", () => {
 
   it("are shown as the hook file says for the type", () => {
     const types: InputTypes = { SecCertificateRef: { decoder: "sha256" } };
-    expect(decode("native", CERTIFICATE, certificate, { types })).toBe(SHA256);
-    expect(decode("swift", "__C.SecCertificateRef", certificate, { types })).toBe(SHA256);
+    expect(decode("native", CERTIFICATE, certificate, { types })).toEqual({ sha256: SHA256 });
+    expect(decode("swift", "__C.SecCertificateRef", certificate, { types })).toEqual({ sha256: SHA256 });
   });
 
   it("have the name of their type where the declaration doesn't say it", () => {
@@ -103,7 +103,7 @@ describe("certificates", () => {
   });
 
   it("take the decoders for bytes and text, and the limits", () => {
-    expect(decode("native", CERTIFICATE, certificate, { decoder: "sha256" })).toBe(SHA256);
+    expect(decode("native", CERTIFICATE, certificate, { decoder: "sha256" })).toEqual({ sha256: SHA256 });
     expect(decode("objc", CERTIFICATE, certificate, { decoder: "hex", maxLength: 2 })).toBe("0x3082...");
     expect(decode("objc", CERTIFICATE, certificate, { decoder: "string" })).toContain("frooky.test");
     const cut = decode("native", CERTIFICATE, certificate, { maxLength: 8, maxItems: 1 });

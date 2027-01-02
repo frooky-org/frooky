@@ -279,27 +279,32 @@ The name of a field or method that doesn't exist also throws, and the warning li
 `hex` works on a `byte[]`, a `void *`, an `NSData` and a `Data`. Such a decoder is in `shared/decoders/`, extends `BaseDecoder` and reads with `this.converter` ([`valueConverter.ts`](../../frooky/agent/src/shared/decoders/framework/valueConverter.ts)), which has the same functions in every language. It has a name for hook files instead of `types`:
 
 ```typescript
+import { toHex } from "../bytes";
 import { BaseDecoder } from "./baseDecoder";
 import type { DecodeSettings } from "./framework/decoderTypes";
-import { allBytes } from "./framework/valueConverter";
 
-export class Sha256Decoder extends BaseDecoder {
-  static override readonly decoderName = "sha256";
+// The bytes of a value, or the bits of a number.
+export class HexDecoder extends BaseDecoder {
+  static override readonly decoderName = "hex";
   override readonly returnsEventValue = true;
+  private readonly hasBytes = this.converter.can("bytes");
 
   override fits(): boolean {
-    this.converter.requireLength();
-    return this.converter.can("bytes", "isText");
+    if (!this.hasBytes) this.converter.requireLength();
+    return this.converter.can("bytes", "bits");
   }
 
   decode(value: unknown, settings: DecodeSettings): string {
-    return Checksum.compute("sha256", allBytes(this.converter, value, settings).slice().buffer);
+    if (!this.hasBytes) return `0x${this.converter.toBits(value).toString(16)}`;
+    const [bytes, hasMore] = this.converter.toBytes(value, settings);
+    return toHex(bytes) + (hasMore ? "..." : "");
   }
 }
 ```
 
 - **`returnsEventValue`** says that the result is only text, numbers and lists or objects of them, so that frooky doesn't look for bytes, pointers and objects of the app in it. It saves a little time.
 - **`fits()`** says whether the type has what the decoder needs. If not, frooky applies the decoder to each element of a list.
+- **The result is the value in another notation.** What frooky computes from it, e.g. the checksum of `sha256`, is an object that names it, so that nobody takes it for the value of the app.
 - **A name is part of the hook-file format,** so it also needs an entry in the schema, see [A Name for `decoder:`](../../.agents/skills/add-decoder/SKILL.md#a-name-for-decoder).
 
 ## Decoders of a Hook

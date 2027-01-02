@@ -133,9 +133,9 @@ For example:
 
 **Options** are inside `decoder` and belong to this one decoder, e.g. the names of the constants. **[Settings](#decoder-settings)** such as `maxLength` are next to `decoder`.
 
-**On a return value,** it looks the same: `returns: { decoder: base64 }`. A native hook also needs the type: `returns: [char *, { decoder: base64 }]`, see [Parameters and Return Values](../hook-declaration.md#parameters-and-return-values).
+**On a return value,** it looks the same: `returns: { decoder: hex }`. A native hook also needs the type: `returns: [char *, { decoder: hex }]`, see [Parameters and Return Values](../hook-declaration.md#parameters-and-return-values).
 
-`decoder` wins over the decoder frooky would pick and over [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded). If it doesn't fit the value or fails, frooky logs a warning and [picks the next one](#how-frooky-chooses-a-decoder), e.g. `decoder: base64` on a `String` that isn't base64 gives the string.
+`decoder` wins over the decoder frooky would pick and over [`byteFormat`](./settings.md#byteformat-choose-how-byte-buffers-are-decoded). If it doesn't fit the value or fails, frooky logs a warning and [picks the next one](#how-frooky-chooses-a-decoder), e.g. `decoder: sha256` on a `String` of more than [`maxBytesRead`](./settings.md#maxbytesread-limit-what-sha256-reads) gives the string.
 
 A hook only accepts the decoders of its kind. frooky rejects a hook file with another one, e.g. `decoder: fd` in a Java hook, and lists the valid names. An entry of `types` can have any of them, as it applies to all kinds of hooks. A hook without this decoder ignores it with a warning.
 

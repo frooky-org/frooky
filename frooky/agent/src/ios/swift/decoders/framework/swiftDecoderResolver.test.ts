@@ -256,10 +256,10 @@ describe("SwiftDecoderResolver", () => {
     });
 
     it("is left out with a warning for an enum without payloads, which has nothing in it", () => {
-      const decoders: DecoderChoice[] = ["base64", "hex", "sha256", { constant: { ONE: 1 } }, { bitmask: { ONE: 1 } }, "elements", "fields"];
+      const decoders: DecoderChoice[] = ["hex", "sha256", { constant: { ONE: 1 } }, { bitmask: { ONE: 1 } }, "elements", "fields"];
 
       expect(decoders.map((decoder) => decode("MASTestApp.MastgColor", "green", { decoder }))).toEqual(decoders.map(() => "green"));
-      const names = ["base64", "hex", "sha256", "constant", "bitmask", "elements", "fields"];
+      const names = ["hex", "sha256", "constant", "bitmask", "elements", "fields"];
       expect(warnings().map((warning) => warning.split(":")[0])).toEqual(names.map((name) => `Decoder '${name}' doesn't fit MASTestApp.MastgColor`));
       expect(decode("MASTestApp.MastgColor", "green", { decoder: "string" })).toBe("green");
       expect(warnings()).toHaveLength(names.length);
@@ -327,26 +327,18 @@ describe("SwiftDecoderResolver", () => {
     });
   });
 
-  describe("decoder: base64 and sha256", () => {
-    it("decodes base64 text in a String or Data, bytes that aren't text as hex, up to maxLength bytes, and nil as null", () => {
-      expect([
-        decode("Swift.String", "ZnJvb2t5", { decoder: "base64" }),
-        decode("Swift.String?", { some: "ZnJvb2t5" }, { decoder: "base64" }, optionalMetadata("Swift.String")),
-        decode("A", "ZnJvb2t5", { decoder: "base64" }, "Swift.String"),
-        decode("Swift.String", "AP8=", { decoder: "base64" }),
-        decode("Swift.String", "ZnJvb2t5", { decoder: "base64", maxLength: 3 }),
-        decode("Swift.String?", null, { decoder: "base64" }, optionalMetadata("Swift.String")),
-        decodeAppValue("base64Data", { decoder: "base64" }).value,
-      ]).toEqual(["frooky", "frooky", "frooky", "0x00ff", "fro...", null, "frooky"]);
-    });
-
-    it("base64 doesn't fit a number", () => {
-      expect(decode("Swift.Int", int64(255), { decoder: "base64" })).toBe(255);
-    });
-
+  describe("decoder: sha256", () => {
     it("shows the hash of all bytes of a String or Data", () => {
-      const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-      expect(decode("Swift.String", "abc", { decoder: "sha256", maxLength: 1 })).toBe(hash);
+      const sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+      expect(decode("Swift.String", "abc", { decoder: "sha256", maxLength: 1 })).toEqual({ sha256 });
+      expect(decode("Swift.String?", { some: "abc" }, { decoder: "sha256" }, optionalMetadata("Swift.String"))).toEqual({ sha256 });
+      expect(decode("Swift.String?", null, { decoder: "sha256" }, optionalMetadata("Swift.String"))).toBeNull();
+      const { value } = decodeAppValue("base64Data", { decoder: "sha256" });
+      expect(value).toEqual(decode("Swift.String", "ZnJvb2t5", { decoder: "sha256" }));
+    });
+
+    it("doesn't fit a number", () => {
+      expect(decode("Swift.Int", int64(255), { decoder: "sha256" })).toBe(255);
     });
   });
 

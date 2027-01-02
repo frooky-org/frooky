@@ -17,7 +17,7 @@ For the examples in `docs/examples/android/java/`, the app also has:
 - Overloads (`receiveOverloaded`), a constructor (`Secret`) and a static method (the top-level `receiveStatic`)
 - Methods that write into their arguments (`fillSecret`, `toggleCase`)
 - `receiveMode`, whose argument matches the constants `MODE_ENCRYPT`/`MODE_DECRYPT`
-- `receiveBase64`, called with the base64 of a text and of 16 binary bytes, for `decoder: base64`
+- `receiveBase64`, called with the base64 of a text and of 16 binary bytes
 - `receiveNullable`, whose argument and return value may be null, for `set: ~`
 - `receiveProfile` and `receiveSession`, which get objects of the app, one of which holds the other, for `types` in a hook file
 - `appendSignature`, which changes the `StringBuilder` it gets, for `set` on an object that the method changes

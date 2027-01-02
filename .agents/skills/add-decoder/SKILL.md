@@ -90,6 +90,7 @@ One file with one class, directly in `decoders/` of its language. Code that only
 A name is part of the hook-file format (`change-hook-schema` skill), and only a primitive has one:
 
 - **It works on Android and iOS, on every value that it fits:** `hex` on all bytes and numbers, `fd` on an `int` of C. A decoder for one class or platform, e.g. `cursor`, has no public name: only an entry of a registry uses it. Only frooky's own tables also name `sockaddr` (`TableDecoderName`).
+- **It shows the same value in another notation,** e.g. bytes as hex. One that computes something else returns an object that says so, e.g. `{ "sha256": ... }`. There is none for Base64, gzip or JWT, as the event would show a value that the app didn't pass.
 - **What differs between the platforms is an option of a primitive,** e.g. the constants in `{ bitmask: openFlags }`.
 - **What a declared type already says needs no decoder,** e.g. `struct sockaddr *`, and no decoder shows bytes as another type: for a certificate, a hook file hooks `CertificateFactory.generateCertificate` or `SecCertificateCreateWithData`.
 - **Only letters and digits** (`hex`, `utf16`), which a host unit test checks. A name with a `/`, also as a key of `decoder: { ... }`, is reserved for decoders that frooky doesn't include, and `frooky/` for those of the frooky project. Neither exists yet: the host rejects them with a message of its own (`reserved_decoder_hint()`).

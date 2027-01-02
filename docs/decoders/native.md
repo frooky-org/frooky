@@ -53,7 +53,7 @@ hooks:
       - [int, count]
 ```
 
-The `length` counts what the pointer points to, for a `void *` the bytes. In a list of numbers, a [named decoder](./named-decoders.md) such as `constant` or `fd` decodes each number, while `string`, `hex`, `base64` and `sha256` read the whole list as one buffer. In a list of pointers, e.g. a `char **`, they decode each element.
+The `length` counts what the pointer points to, for a `void *` the bytes. In a list of numbers, a [named decoder](./named-decoders.md) such as `constant` or `fd` decodes each number, while `string`, `hex` and `sha256` read the whole list as one buffer. In a list of pointers, e.g. a `char **`, they decode each element.
 
 See [`02_pointers_and_arrays.yaml`](../examples/android/native/03_decoders/02_pointers_and_arrays.yaml).
 

@@ -38,7 +38,7 @@ let testLog = Logger(subsystem: "frooky-target", category: "mastgTest")
     @objc dynamic func receiveRect(_ rect: CGRect, label: String) -> String { "\(label): \(rect.width)x\(rect.height)" }
     // -receiveFlags: (NSInteger) bit flags, e.g. for `decoder: bitmask`
     @objc dynamic func receiveFlags(_ flags: Int) -> Int { flags }
-    // -receiveBase64: base64 text, e.g. for `decoder: base64`
+    // -receiveBase64: base64 text
     @objc dynamic func receiveBase64(_ text: String) -> String { text }
     // -trackEvent: called with "button_click" and "sdk_flush", e.g. for argFilter
     @objc dynamic func trackEvent(_ name: String) {}

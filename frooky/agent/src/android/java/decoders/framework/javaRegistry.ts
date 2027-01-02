@@ -95,7 +95,7 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
       },
     },
     "java.security.Provider": { decoder: { field: "name" } },
-    "java.security.cert.Certificate": { decoder: { call: ["getType", "getPublicKey", ["getEncoded", "sha256", { decoder: "sha256" }]] } },
+    "java.security.cert.Certificate": { decoder: { call: ["getType", "getPublicKey", ["getEncoded", "sha256", { decoder: "checksum" }]] } },
     "java.security.cert.X509Certificate": {
       decoder: {
         call: [
@@ -107,7 +107,7 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
           ["getSigAlgName", "signatureAlgorithm"],
           "getPublicKey",
           "getSubjectAlternativeNames",
-          ["getEncoded", "sha256", { decoder: "sha256" }],
+          ["getEncoded", "sha256", { decoder: "checksum" }],
         ],
       },
     },

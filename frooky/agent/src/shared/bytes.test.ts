@@ -1,14 +1,4 @@
-import {
-  base64ToBytes,
-  bytesToString,
-  decodeBase64Value,
-  formatBytes,
-  toAscii,
-  toHex,
-  trimIncompleteUtf8Tail,
-  tryUtf8Text,
-  utf8EncodeLimited,
-} from "./bytes";
+import { base64ToBytes, bytesToString, formatBytes, toAscii, toHex, trimIncompleteUtf8Tail, tryUtf8Text, utf8EncodeLimited } from "./bytes";
 
 describe("toHex()", () => {
   it("converts bytes to a lowercase hex string prefixed with 0x", () => {
@@ -210,34 +200,6 @@ describe("base64ToBytes()", () => {
 
   it("throws an error for mixed standard and URL-safe alphabets", () => {
     expect(() => base64ToBytes("+_-/")).toThrow("mixes the standard and URL-safe alphabets");
-  });
-});
-
-describe("decodeBase64Value()", () => {
-  it("decodes printable text as text", () => {
-    expect(decodeBase64Value("SGVsbG8gV29ybGQ=", 100)).toBe("Hello World");
-    expect(decodeBase64Value("Z3LDvGV6aSDwn5mC", 100)).toBe("grüezi 🙂");
-  });
-
-  it("decodes binary data as hex", () => {
-    // the bytes 0x00 to 0x0f, e.g. a key
-    expect(decodeBase64Value("AAECAwQFBgcICQoLDA0ODw==", 100)).toBe("0x000102030405060708090a0b0c0d0e0f");
-  });
-
-  it("cuts the decoded bytes at maxLength and appends an ellipsis", () => {
-    expect(decodeBase64Value("SGVsbG8gV29ybGQ=", 5)).toBe("Hello...");
-    expect(decodeBase64Value("AAECAwQFBgcICQoLDA0ODw==", 4)).toBe("0x00010203...");
-    expect(decodeBase64Value("SGVsbG8=", 5)).toBe("Hello");
-  });
-
-  it("drops a multi-byte character cut at maxLength", () => {
-    // "grü": the ü is 2 bytes, the third and fourth byte
-    expect(decodeBase64Value("Z3LDvGV6aSDwn5mC", 3)).toBe("gr...");
-  });
-
-  it("decodes only the full blocks of a truncated input and appends an ellipsis", () => {
-    expect(decodeBase64Value("SGVsbG8gV29y", 100, true)).toBe("Hello Wor...");
-    expect(decodeBase64Value("SGVsbG8gV2", 100, true)).toBe("Hello ...");
   });
 });
 

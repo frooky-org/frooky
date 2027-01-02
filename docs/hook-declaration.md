@@ -86,9 +86,9 @@ hooks:
   # static String encodeToString(byte[] input, int flags)
   - method: encodeToString
     params:
-      - ["byte[]", input, { maxLength: 64 }]
+      - ["byte[]", input, { decoder: hex }]
       - [int, flags]
-    returns: { decoder: base64 }
+    returns: { maxLength: 64 }
 ```
 
 | Hook                  | `params`                                                                                                                                 | `returns`                                                                                                                   |

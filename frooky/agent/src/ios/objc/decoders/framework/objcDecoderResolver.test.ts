@@ -1036,10 +1036,6 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSString *", nsString("frooky"), { decoder: "hex" })).toBe("0x66726f6f6b79");
     });
 
-    it("base64 decodes an NSString", () => {
-      expect(decode("NSString *", nsString("ZnJvb2t5"), { decoder: "base64" })).toBe("frooky");
-    });
-
     it("string decodes an NSData as UTF-8 text and any other object as its description", () => {
       const bytes = Memory.allocUtf8String("frooky");
       const data = ObjC.classes.NSData.dataWithBytes_length_(bytes, 6);
@@ -1111,23 +1107,17 @@ describe("ObjcDecoderResolver", () => {
       }
     });
 
-    it("base64 doesn't take the description of an object, a class or a selector", () => {
+    it("sha256 doesn't take the description of an object, a class or a selector", () => {
       const warn = spyOn(logger, "warn");
       try {
-        expect(decode("Class", ObjC.classes.NSString, { decoder: "base64" })).toBe("NSString");
-        expect(decode("SEL", ObjC.selector("description"), { decoder: "base64" })).toBe("description");
-        expect(decode("NSArray *", nsArray(nsString("aGk=")), { decoder: "base64" })).toEqual([{ type: "NSString", value: "hi" }]);
+        expect(decode("Class", ObjC.classes.NSString, { decoder: "sha256" })).toBe("NSString");
+        expect(decode("SEL", ObjC.selector("description"), { decoder: "sha256" })).toBe("description");
+        const sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        expect(decode("NSArray *", nsArray(nsString("abc")), { decoder: "sha256" })).toEqual([{ type: "NSString", value: { sha256 } }]);
         expect(warn).toHaveBeenCalledTimes(2);
       } finally {
         warn.mockRestore();
       }
-    });
-
-    it("base64 decodes the text in an NSData, binary bytes as hex", () => {
-      const text = (value: string) => nsData(Array.from(value, (c) => c.charCodeAt(0)));
-      expect(decode("NSData *", text("ZnJvb2t5"), { decoder: "base64" })).toBe("frooky");
-      expect(decode("NSString *", nsString("AP8="), { decoder: "base64" })).toBe("0x00ff");
-      expect(decode("NSString *", NULL, { decoder: "base64" })).toBeNull();
     });
 
     it("string decodes at most maxLength bytes of an NSData, without a cut UTF-8 character", () => {

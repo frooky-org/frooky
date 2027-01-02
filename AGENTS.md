@@ -82,6 +82,7 @@ More: `--help`, [docs/develop.md](docs/develop.md), the [skills](#skills), and [
 - **What frooky decodes on its own must not change the flow or the state of the app.** The only code of the app that it runs is the text of an object (`toString()`, `description`). Only a decoder that a hook file names can do more.
 - **A decoder that a hook file can name is a primitive:** it works on Android and iOS, on every value that it fits. A decoder for one class or platform, e.g. `cursor`, has no public name (`add-decoder` skill, "A Name for `decoder:`").
 - **A decoder name with a `/` is reserved** (`acme/jwt`) for decoders that frooky doesn't include. The host rejects it with a message of its own.
+- **A named decoder shows the same value in another notation,** and what it computes instead is an object that says so (`{ "sha256": ... }`). Don't propose one for Base64: a decoded text looks like one that the app passed.
 - **No decoder shows bytes as another type,** e.g. a `byte[]` as a certificate: a hook file hooks a method whose type says what the value is. Don't propose `as` or `certificate`.
 - **`callerFilter` asks where a call comes from,** a Java hook by the classes and methods on the Java stack, every other hook by the module that makes the call. One setting for both is intended: don't propose to split or rename it.
 - **One registry per platform and language** lists what frooky knows about classes, types and functions. Some duplicated data in them is better than scripts and registries that are hard to maintain.

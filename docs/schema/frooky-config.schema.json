@@ -427,7 +427,6 @@
       "type": "string",
       "enum": [
         "string",
-        "base64",
         "hex",
         "sha256",
         "fields",
@@ -971,7 +970,6 @@
       "type": "string",
       "enum": [
         "string",
-        "base64",
         "hex",
         "sha256",
         "constant",
@@ -1190,7 +1188,6 @@
       "type": "string",
       "enum": [
         "string",
-        "base64",
         "hex",
         "sha256",
         "constant",
@@ -2791,7 +2788,6 @@
       "type": "string",
       "enum": [
         "string",
-        "base64",
         "hex",
         "sha256",
         "fields",
@@ -3130,7 +3126,6 @@
       "type": "string",
       "enum": [
         "string",
-        "base64",
         "hex",
         "sha256",
         "fields",

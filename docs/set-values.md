@@ -40,23 +40,23 @@ hooks:
 
 ## What `set` Writes
 
-The YAML value decides what frooky builds, and the declared type decides whether it fits:
+The type of the YAML value decides what frooky builds, and the declared type of the parameter or return value decides whether it fits:
 
-| YAML                                    | Java                                                                                            | Native (C)                                                      | Objective-C                                                |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- |
-| `7`, `-1`                               | `int`, `long`, `short`, `byte`, and the boxed classes                                           | Every integer type, e.g. `int`, `size_t`                        | `NSInteger`, `int`, `long`, and the other C integers       |
-| `0.5`                                   | `double`, `float`                                                                               | `double`, `float`                                               | `double`, `float`, `CGFloat`                               |
-| `true`, `false`                         | `boolean`                                                                                       | `bool`                                                          | `BOOL`                                                     |
-| `"text"`                                | `java.lang.String`, `java.lang.CharSequence`, `java.lang.StringBuilder`, `char` (one character) | A pointer to characters or bytes, as a C string, or a `jstring` | `NSString`, `NSMutableString`, or a `char *` as a C string |
-| `~`                                     | `null`, for every object type                                                                   | `NULL`, for every pointer                                       | `nil`, for every object and pointer                        |
-| `{ hex: "0f23" }`, `{ base64: "AAEC" }` | `byte[]`, `java.nio.ByteBuffer`                                                                 | The bytes behind a pointer, or a `jbyteArray`                   | `NSData`, `NSMutableData`, or the bytes behind a `char *`  |
-| `[1, 2, 3]`                             | An array of primitives or of `String`, also nested, e.g. `int[][]`                              | The numbers behind a pointer                                    | `NSArray`, its elements as in this table                   |
-| `{ Host: x }`                           | `java.util.Map` with strings only, `android.os.Bundle`                                          | -                                                               | `NSDictionary` with `NSString` keys                        |
+| Type                   | In YAML                         | Java                                                                                                                 | Native (C)                                                            | Objective-C                                                               |
+| ---------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Whole number           | `7`, `-1`, `0xff`, `0o600`      | `int`, `long`, `short`, `byte`, and the boxed classes                                                                | Every integer type, e.g. `int`, `size_t`                              | `NSInteger`, `int`, `long`, and the other C integers, `NSNumber`          |
+| Decimal number         | `0.5`, `-1.5`, `1e-3`           | `double`, `float`, and the boxed classes                                                                             | `double`, `float`                                                     | `double`, `float`, `CGFloat`, `NSNumber`                                  |
+| Boolean                | `true`, `false`                 | `boolean`, `java.lang.Boolean`                                                                                       | `bool`                                                                | `BOOL`, `NSNumber`                                                        |
+| Text                   | `text`, `"7"`                   | `java.lang.String`, `java.lang.CharSequence`, `java.lang.StringBuilder`, `char` (one character)                      | A pointer to characters or bytes, as a C string, or a `jstring`       | `NSString`, `NSMutableString`, or a `char *` as a C string                |
+| Bytes as hex           | `{ hex: "0f23" }`               | `byte[]`, `java.nio.ByteBuffer`                                                                                      | The bytes behind a pointer, or a `jbyteArray`                         | `NSData`, `NSMutableData`, or the bytes behind a `char *`                 |
+| Bytes as Base64        | `{ base64: "AAEC" }`            | The same as for hex                                                                                                  | The same as for hex                                                   | The same as for hex                                                       |
+| List                   | `[1, 2, 3]`, `[this, is, text]` | An array of primitives or of texts, e.g. `int[]` or `String[]`, also nested, e.g. `int[][]`, but no `java.util.List` | Only whole numbers, behind a pointer to an integer type, e.g. `int *` | `NSArray`, its elements of any type in this table except null, also mixed |
+| Map, its keys are text | `{ Host: example.org }`         | `java.util.Map` with texts as values, `android.os.Bundle` with texts, numbers and booleans                           | -                                                                     | `NSDictionary`, its values like the elements of a list                    |
+| Null                   | `~`, `null`                     | `null`, for every object type                                                                                        | `NULL`, for every pointer                                             | `nil`, for every object and pointer                                       |
 
-Hex accepts `0f23`, `0x0f23` and `x0f23`.
-
-Whole numbers are exact up to the full 64 bits, e.g. `0xffffffffffffffff` for a `uint64_t`. An unsigned 64-bit type also takes `-1` for all bits.
-
+- **Numbers:** whole ones are exact up to the full 64 bits, e.g. `0xffffffffffffffff` for a `uint64_t`, and an unsigned 64-bit type also takes `-1` for all bits. A type for decimal numbers takes whole ones too.
+- **Text needs quotes** if YAML would read it as another type, e.g. `"7"`, `"true"` or `"null"`.
+- **Bytes need quotes** too, as `{ hex: 0023 }` would be the number 23. Hex accepts `0f23`, `0x0f23` and `x0f23`, and Base64 the standard and the URL-safe alphabet.
 - **An object type** takes the value that fits it: a `java.lang.Object` takes a string, a number or a boolean. A whole number becomes an `Integer` or a `Long` in it and in a `Bundle`, also `1.0`, which the app can't read as a `double`. An `id` takes these values as an `NSString` or `NSNumber`, and also bytes, a list or a map as in the table. frooky always passes a new object, so what the method changes in it, e.g. in a `StringBuilder`, doesn't reach the caller.
 - **frooky can't build an object of another class,** e.g. a `java.security.Key`, an `NSURL`, a block, or a struct passed by value. A URL can often be set as the text that the app creates it from, e.g. on `Uri.parse` or `+[NSURL URLWithString:]`.
 - **In Objective-C hooks,** a parameter has to fit the class that the hook declares, so a number on an `NSString *` logs a warning. A returned object is usually only known as an `id`, so frooky can't check it: an app that gets an object of another class than it expects can crash.
@@ -81,13 +81,13 @@ In Objective-C hooks, a `char *` or another pointer that isn't an object only ta
 
 A [Swift hook (preview)](./hook-declaration.md#swift-hooks-preview) takes these values, for parameters and for `returns`:
 
-| YAML            | Swift                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| `7`, `-1`       | `Int`, `UInt` and those of 8 to 64 bits, and the enums and option sets that Swift gets from C |
-| `0.5`           | `Double`, `Float`, `CGFloat`                                                                  |
-| `true`, `false` | `Bool`                                                                                        |
-| `"text"`        | `String`                                                                                      |
-| `~`             | `nil`, for an Optional of these types                                                         |
+| Type           | In YAML         | Swift                                                                                         |
+| -------------- | --------------- | --------------------------------------------------------------------------------------------- |
+| Whole number   | `7`, `-1`       | `Int`, `UInt` and those of 8 to 64 bits, and the enums and option sets that Swift gets from C |
+| Decimal number | `0.5`           | `Double`, `Float`, `CGFloat`                                                                  |
+| Boolean        | `true`, `false` | `Bool`                                                                                        |
+| Text           | `text`          | `String`                                                                                      |
+| Null           | `~`             | `nil`, for an Optional of these types                                                         |
 
 - **An `inout` parameter** changes before the call, and with `direction: out` after it. In an `async` method, `set` only works on the arguments, and not with `direction: out`.
 - **Any other type,** e.g. `Data`, an array, a struct or a class, logs a warning, and so does an argument that Swift passes on the stack: usually the ninth number or later.

@@ -175,43 +175,17 @@ describe("the named decoders on Java values", () => {
       "0x68...",
       "0x68c3a9",
     ]);
-    expect(valueOf("java.lang.StringBuilder", builder, { decoder: "sha256" })).toBe(valueOf("java.lang.String", "hé", { decoder: "sha256" }));
+    expect(valueOf("java.lang.StringBuilder", builder, { decoder: "sha256" })).toEqual(valueOf("java.lang.String", "hé", { decoder: "sha256" }));
     expect(warnings()).toEqual([]);
   });
 
-  it("base64: decodes the text of a value", () => {
-    expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64" })).toBe("hello");
-    expect(valueOf("[B", text("aGVsbG8="), { decoder: "base64" })).toBe("hello");
-    expect(valueOf("[C", Java.array("char", "AP8=".split("")), { decoder: "base64" })).toBe("0x00ff");
-    expect(valueOf("java.lang.StringBuilder", Java.use("java.lang.StringBuilder").$new("aGVsbG8="), { decoder: "base64" })).toBe("hello");
-    expect(valueOf("java.lang.String", "aGVsbG8=", { decoder: "base64", maxLength: 2 })).toBe("he...");
-  });
-
-  it("base64: takes the elements of a list, but not the description of another object", () => {
-    expect(valueOf("java.util.List", javaList(javaString("aGk=")), { decoder: "base64" })).toEqual([typedString("hi")]);
-    expect(warnings()).toEqual([]);
-
-    // Both texts are valid base64.
-    expect(valueOf("java.io.File", Java.use("java.io.File").$new("/tmp/abc"), { decoder: "base64" })).toBe("/tmp/abc");
-    expect(valueOf("java.util.concurrent.TimeUnit", Java.use("java.util.concurrent.TimeUnit").SECONDS.value, { decoder: "base64" })).toBe("SECONDS");
-    expect(warnings()).toEqual(["java.io.File", "java.util.concurrent.TimeUnit"].map((type) => `Decoder 'base64' doesn't fit ${type}`));
-  });
-
-  it("base64: doesn't fit a number", () => {
-    expect(valueOf("int", 255, { decoder: "base64" })).toBe(255);
-    // Its bytes are the text "SGk=".
-    const integer = Java.use("java.math.BigInteger").$new("1397189437");
-    expect(valueOf("java.math.BigInteger", integer, { decoder: "base64" })).toBe("1397189437");
-    expect(warnings()).toEqual(["int", "java.math.BigInteger"].map((type) => `Decoder 'base64' doesn't fit ${type}`));
-  });
-
-  it("sha256: shows the hash of all bytes", () => {
-    const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    expect(valueOf("[B", text("abc"), { decoder: "sha256", maxLength: 1 })).toBe(hash);
-    expect(valueOf("java.lang.String", javaString("abc"), { decoder: "sha256", maxLength: 1 })).toBe(hash);
+  it("sha256: shows the hash of all bytes, and that it is one", () => {
+    const hash = { sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" };
+    expect(valueOf("[B", text("abc"), { decoder: "sha256", maxLength: 1 })).toEqual(hash);
+    expect(valueOf("java.lang.String", javaString("abc"), { decoder: "sha256", maxLength: 1 })).toEqual(hash);
     const chars = Java.array("char", ["a", "b", "c"]);
-    expect(valueOf("[C", chars, { decoder: "sha256", maxLength: 1 })).toBe(hash);
-    expect(valueOf("[C", Java.array("char", ["x", "a", "b", "c"]), { decoder: "sha256" }, { offset: 1 })).toBe(hash);
+    expect(valueOf("[C", chars, { decoder: "sha256", maxLength: 1 })).toEqual(hash);
+    expect(valueOf("[C", Java.array("char", ["x", "a", "b", "c"]), { decoder: "sha256" }, { offset: 1 })).toEqual(hash);
     expect(warnings()).toEqual([]);
     expect(valueOf("[C", chars, { decoder: "sha256", maxBytesRead: 2 })).toBe("abc");
     expect(warnings()).toHaveLength(1);
@@ -244,7 +218,7 @@ describe("the named decoders on Java values", () => {
     const map = Java.use("java.util.HashMap").$new();
     map.put("flags", integer(255));
 
-    expect(valueOf("[Ljava.lang.String;", Java.array("java.lang.String", ["aGk=", "eW8="]), { decoder: "base64" })).toEqual(["hi", "yo"]);
+    expect(valueOf("[Ljava.lang.String;", Java.array("java.lang.String", ["hi", "yo"]), { decoder: "hex" })).toEqual(["0x6869", "0x796f"]);
     expect(valueOf("java.util.List", javaList(text("hi")), { decoder: "hex" })).toEqual([typed("[B", "0x6869")]);
     expect(valueOf("java.util.HashMap", map, { decoder: "hex" })).toEqual({ flags: typed("java.lang.Integer", "0xff") });
   });
@@ -418,23 +392,23 @@ describe("a decoder that doesn't fit a Java value", () => {
   const warnings = recordedWarnings();
 
   it("is left out with one warning, which names the value", () => {
-    expect(valueOf("boolean", true, { decoder: "base64", name: "enabled" })).toBe(true);
+    expect(valueOf("boolean", true, { decoder: "sha256", name: "enabled" })).toBe(true);
     expect(valueOf("java.net.URI", uri(), { decoder: { fields: ["hostname"] }, name: "home" })).toBe("https://example.org/path");
-    const [base64, fields] = warnings();
-    expect(base64).toBe("Decoder 'base64' doesn't fit boolean 'enabled'");
+    const [sha256, fields] = warnings();
+    expect(sha256).toBe("Decoder 'sha256' doesn't fit boolean 'enabled'");
     expect(fields).toMatch(/^Decoder 'fields' doesn't fit java\.net\.URI 'home': Error: it has no field 'hostname', only authority, /);
   });
 
   it("passes a value that it can't read on to the next one, with a warning for the first of them", () => {
-    const decoder = decoderOf("java.lang.String", { decoder: "base64", name: "token" });
+    const decoder = decoderOf("java.lang.String", { decoder: "sha256", maxBytesRead: 3, name: "token" });
     const valueNow = (value: string) => decoder.decode(value).value;
 
-    expect(valueNow("not base64!")).toBe("not base64!");
-    expect(valueNow("neither!")).toBe("neither!");
-    expect(valueNow("aGk=")).toBe("hi");
-    expect(valueOf("[B", text("not base64!"), { decoder: "base64", types: { "byte[]": { decoder: "hex" } } })).toBe("0x6e6f742062617365363421");
+    expect(valueNow("too long")).toBe("too long");
+    expect(valueNow("this too")).toBe("this too");
+    expect(valueNow("abc")).toEqual({ sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" });
+    expect(valueOf("[B", text("long"), { decoder: "sha256", maxBytesRead: 3, types: { "byte[]": { decoder: "hex" } } })).toBe("0x6c6f6e67");
     expect(warnings()).toHaveLength(2);
-    expect(warnings()[0]).toContain("Decoder 'base64' failed on java.lang.String 'token'");
+    expect(warnings()[0]).toContain("Decoder 'sha256' failed on java.lang.String 'token'");
   });
 });
 
@@ -481,7 +455,7 @@ describe("types of the hook file for Java classes", () => {
 
     expect(valueOf("java.util.HashMap", map, { types })).toEqual({
       "255": typed("java.lang.Integer", "0xff"),
-      name: typed("java.lang.String", "e710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc"),
+      name: typed("java.lang.String", { sha256: "e710c5b88dc209bb723ca261d2a1828cc1089fd23f9f81e92a079e0111219afc" }),
     });
   });
 

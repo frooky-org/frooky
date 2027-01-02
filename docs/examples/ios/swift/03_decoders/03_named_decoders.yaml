@@ -1,7 +1,7 @@
 metadata:
   name: "Decoders (iOS, Swift, preview): Named Decoders"
   description: |
-    `decoder` overrides the default decoder, e.g. `string`, `hex`, `base64`, `constant` or `bitmask`.
+    `decoder` overrides the default decoder, e.g. `string`, `hex`, `constant` or `bitmask`.
   version: 1
   author: frooky dev
   platform: iOS
@@ -39,12 +39,6 @@ hookCollections:
         # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
         params: [URL, Data.ReadingOptions]
         returns: { decoder: string }
-      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)-654f
-      - method: init(base64Encoded:options:)
-        # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
-        params:
-          - [String, { decoder: base64 }]
-          - Data.Base64DecodingOptions
       # Docs: https://developer.apple.com/documentation/foundation/data/base64encodedstring(options:)
       - method: base64EncodedString(options:)
         # func base64EncodedString(options: Data.Base64EncodingOptions = []) -> String
@@ -68,7 +62,5 @@ hookCollections:
 #   URLComponents init(string:):  argsIn ["0x68747470733a2f2f6d61732e6f776173702e6f72672f617069"]
 #   TimeZone secondsFromGMT(for:): returnValue {type: Swift.Int, value: "CET"}
 #   Data init(contentsOf:options:): returnValue {type: Foundation.Data, value: "frooky file"}
-#   Data init(base64Encoded:options:): argsIn [{..., name: base64Encoded, value: "frooky"}, ...], and a second event
-#                                 for the certificate that the app pins, value "0x3082..."
 #   Data base64EncodedString(options:): options [] and ["lineLength64Characters", "endLineWithLineFeed"]
 #   URLRequest init(...):         cachePolicy "reloadIgnoringLocalCacheData"

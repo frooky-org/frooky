@@ -255,17 +255,17 @@ describe("a pointer without a length", () => {
 
     warnSpy.mockClear();
     expect(valueOf("const void *", buffer, { decoder: "hex" }, { length: 4 })).toBe("0x11220044");
-    expect(valueOf("const void *", buffer, { decoder: "sha256" }, { length: 2 })).toBe(SHA256_OF_1122);
+    expect(valueOf("const void *", buffer, { decoder: "sha256" }, { length: 2 })).toEqual({ sha256: SHA256_OF_1122 });
     expect(warnings()).toEqual([]);
   });
 
   it("is decoded up to the end of a text, also one of UTF-16", () => {
-    expect(valueOf("const char *", bytesAt(0x11, 0x22, 0), { decoder: "sha256" })).toBe(SHA256_OF_1122);
+    expect(valueOf("const char *", bytesAt(0x11, 0x22, 0), { decoder: "sha256" })).toEqual({ sha256: SHA256_OF_1122 });
     expect(valueOf("const char *", text("Hi"), { decoder: "hex" })).toBe("0x4869");
     expect(valueOf("const char16_t *", utf16At("hi"), { decoder: "hex" })).toBe("0x68006900");
     expect(valueOf("const char16_t *", utf16At("hello"), { decoder: "hex", maxLength: 5 })).toBe("0x68006500...");
     const sha256 = valueOf("const char16_t *", utf16At("hello"), { decoder: "sha256" });
-    expect(sha256).toBe(valueOf("const void *", utf16At("hello"), { decoder: "sha256" }, { length: 10 }));
+    expect(sha256).toEqual(valueOf("const void *", utf16At("hello"), { decoder: "sha256" }, { length: 10 }));
     expect(warnings()).toEqual([]);
   });
 
@@ -274,8 +274,8 @@ describe("a pointer without a length", () => {
     expect([1, 0].map((value) => valueOf("bool *", bytesAt(value, 7), { decoder: "hex" }))).toEqual(["0x01", "0x00"]);
     expect(warnings()).toEqual([]);
 
-    expect(["sha256", "string", "base64"].map((decoder) => valueOf("int *", intsAt(0x41414141), { decoder }))).toEqual(Array(3).fill(0x41414141));
-    expect(warnings()).toEqual(["sha256", "string", "base64"].map((decoder) => `Decoder '${decoder}' doesn't fit int *: ${NEEDS_LENGTH}`));
+    expect(["sha256", "string"].map((decoder) => valueOf("int *", intsAt(0x41414141), { decoder }))).toEqual(Array(2).fill(0x41414141));
+    expect(warnings()).toEqual(["sha256", "string"].map((decoder) => `Decoder '${decoder}' doesn't fit int *: ${NEEDS_LENGTH}`));
   });
 });
 

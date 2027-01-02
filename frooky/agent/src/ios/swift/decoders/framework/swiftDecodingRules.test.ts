@@ -221,7 +221,7 @@ describe("ruleFor()", () => {
 
       expect(shown).toEqual([
         ...["Hi", "0x4869", "H...", "0x4869", "Hi"],
-        "3639efcd08abb273b1619e82e78c29a7df02c1051b1820e99fc395dcaa3326b8",
+        { sha256: "3639efcd08abb273b1619e82e78c29a7df02c1051b1820e99fc395dcaa3326b8" },
         [72, 105],
         ["H", 105],
       ]);
@@ -549,9 +549,9 @@ describe("ruleFor()", () => {
         const warn = spyOn(logger, "warn");
         try {
           for (const type of ["Swift.UnsafeRawPointer", "Swift.UnsafePointer<Swift.UInt8>"])
-            for (const decoder of ["string", "base64", "hex", "sha256", "elements"])
+            for (const decoder of ["string", "hex", "sha256", "elements"])
               expect([type, decoder, decoderFor(type, { decoder }).decode(bytes).value]).toEqual([type, decoder, bytes.toString()]);
-          expect(warn).toHaveBeenCalledTimes(10);
+          expect(warn).toHaveBeenCalledTimes(8);
           expect(String(warn.mock.calls[0][0])).toContain("it needs a 'slice' with a 'length'");
         } finally {
           warn.mockRestore();

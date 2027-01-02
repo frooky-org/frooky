@@ -259,7 +259,7 @@ class MastgTest(private val context: Context) {
         // Sends `length` bytes of `buffer` from `offset`, like OutputStream.write(byte[], int, int).
         fun sendPacket(buffer: ByteArray, offset: Int, length: Int): Int = length
         fun receiveTextBytes(arg: ByteArray): ByteArray = arg
-        // Base64 text, e.g. a token or a key, for `decoder: base64`
+        // Base64 text, e.g. a token or a key
         fun receiveBase64(arg: String): String = arg
         fun receiveBundle(arg: Bundle): Bundle = arg
         fun receiveContentValues(arg: ContentValues): ContentValues = arg

@@ -1206,13 +1206,13 @@ describe("ObjcHookManager", () => {
       );
     }
 
-    it("decodes with decoder: bitmask and base64, and the NSError a method writes into its out parameter", async () => {
+    it("decodes with decoder: bitmask and hex, and the NSError a method writes into its out parameter", async () => {
       const flags = await eventsOf(
         appHook("-receiveFlags:", [["NSInteger", "flags", { decoder: { bitmask: { READ: 0x1, WRITE: 0x2, SHARE: 0x4 } } }]]),
         () => app.receiveFlags_(5),
       );
-      const base64 = await eventsOf(appHook("-receiveBase64:", [["NSString *", "text", { decoder: "base64" }]]), () =>
-        app.receiveBase64_(nsString("ZnJvb2t5")),
+      const hex = await eventsOf(appHook("-receiveBase64:", [["NSString *", "text", { decoder: "hex" }]]), () =>
+        app.receiveBase64_(nsString("frooky")),
       );
       const out = Memory.alloc(Process.pointerSize);
       const secret = await eventsOf(appHook("-fillSecret:", [["NSError **", "error", { direction: "out" }]]), () => {
@@ -1220,7 +1220,7 @@ describe("ObjcHookManager", () => {
         app.fillSecret_(out);
       });
 
-      expect([flags[0].argsIn![0].value, base64[0].argsIn![0].value]).toEqual([["READ", "SHARE"], "frooky"]);
+      expect([flags[0].argsIn![0].value, hex[0].argsIn![0].value]).toEqual([["READ", "SHARE"], "0x66726f6f6b79"]);
       const error = secret[0].argsOut![0].value as { type: string; value: string };
       expect([error.type, error.value.includes("Code=42"), secret[0].returnValue?.value]).toEqual(["NSError", true, false]);
     });

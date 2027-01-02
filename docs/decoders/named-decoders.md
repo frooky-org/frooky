@@ -6,7 +6,6 @@ Small helpers for your hook file, e.g. `hex`, `fields` or `bitmask`. You use the
 
 - [Overview](#overview)
 - [`string`: Decode Bytes as Text](#string-decode-bytes-as-text)
-- [`base64`: Decode Base64 Text](#base64-decode-base64-text)
 - [`hex`: Decode Bytes and Numbers as Hex](#hex-decode-bytes-and-numbers-as-hex)
 - [`sha256`: Decode Bytes as a Checksum](#sha256-decode-bytes-as-a-checksum)
 - [`utf16`: Decode UTF-16 Text](#utf16-decode-utf-16-text)
@@ -46,9 +45,8 @@ frooky uses most of them itself too, e.g. `call` for a `KeySpec`, and `fd` for [
 | Decoder                                                                           | Java |   Native   |    ObjC    | Swift (preview) | Shows                                                                          |
 | --------------------------------------------------------------------------------- | :--: | :--------: | :--------: | :-------------: | ------------------------------------------------------------------------------ |
 | [`string`](#string-decode-bytes-as-text)                                          |  ✅  |     ✅     |     ✅     |       ✅        | Bytes as text, and any object by its text                                      |
-| [`base64`](#base64-decode-base64-text)                                            |  ✅  |     ✅     |     ✅     |       ✅        | Base64 text or bytes as the bytes it encodes                                   |
 | [`hex`](#hex-decode-bytes-and-numbers-as-hex)                                     |  ✅  |     ✅     |     ✅     |       ✅        | Bytes or a number as hex                                                       |
-| [`sha256`](#sha256-decode-bytes-as-a-checksum)                                    |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes                                               |
+| [`sha256`](#sha256-decode-bytes-as-a-checksum)                                    |  ✅  |     ✅     |     ✅     |       ✅        | A checksum in place of the bytes, as `{ "sha256": ... }`                       |
 | [`constant`](#constant-and-bitmask-decode-named-constants)                        |  ✅  |     ✅     |     ✅     |       ✅        | An integer as the name of its constant                                         |
 | [`bitmask`](#constant-and-bitmask-decode-named-constants)                         |  ✅  |     ✅     |     ✅     |       ✅        | Combined flags in an integer as the names of those that are set                |
 | [`fields`](#fields-choose-the-fields-to-decode)                                   |  ✅  | ✅ structs |     ✅     |       ✅        | The fields of an object or a struct that you name                              |
@@ -60,9 +58,9 @@ frooky uses most of them itself too, e.g. `call` for a `KeySpec`, and `fd` for [
 
 **On a list, a map or an array,** a decoder applies to each element, unless it fits the whole value. In Java and Objective-C, `string` takes the text of a whole list or map. To decode each text in it, use `types`, e.g. `java.lang.String: { decoder: string }`.
 
-**In C,** `string`, `base64`, `hex` and `sha256` read a whole [array](./native.md#pointers-and-arrays) as one buffer, except an array of pointers, where they decode each element. `string` stops at the first NUL byte, also in an array, e.g. a `char[16]`. A pointer doesn't say how much it points to, so without a `length` in a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data), it depends on its type:
+**In C,** `string`, `hex` and `sha256` read a whole [array](./native.md#pointers-and-arrays) as one buffer, except an array of pointers, where they decode each element. `string` stops at the first NUL byte, also in an array, e.g. a `char[16]`. A pointer doesn't say how much it points to, so without a `length` in a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data), it depends on its type:
 
-| Pointer without a `length`                         | `string`, `base64`  | `hex`               | `sha256`            |
+| Pointer without a `length`                         | `string`            | `hex`               | `sha256`            |
 | -------------------------------------------------- | ------------------- | ------------------- | ------------------- |
 | `char *`, or UTF-16, e.g. `char16_t *`             | Up to the NUL       | Up to the NUL       | Up to the NUL       |
 | A [known struct](./native.md#known-structs)        | Up to the NUL       | The whole struct    | The whole struct    |
@@ -70,6 +68,8 @@ frooky uses most of them itself too, e.g. `call` for a `KeySpec`, and `fd` for [
 | A number, e.g. `int *` or `double *`               | ❌ needs a `length` | This number         | ❌ needs a `length` |
 
 **If a decoder doesn't fit a value,** frooky logs a warning, and the next [level](./README.md#how-frooky-chooses-a-decoder) decides, e.g. the event shows the address of the `void *`. It doesn't show a part of a buffer as if it were all of it.
+
+**There is no decoder for Base64,** as an event shows what the app passes, and a decoded text would look like one that the app passed. To see what it encodes, hook the method that decodes it, e.g. `android.util.Base64.decode`, and look at the return value. If the app doesn't decode it, do so afterwards, e.g. with `@base64d` in `jq`.
 
 A name with a `/`, e.g. `acme/jwt`, is reserved for decoders that frooky doesn't include. frooky doesn't support them yet, so it rejects such a name.
 
@@ -90,25 +90,6 @@ hooks:
 
 This decodes `buf` as `"Hello frooky"`.
 
-## `base64`: Decode Base64 Text
-
-**Fits:** text and bytes. In Java, also a `StringBuilder` and any other `CharSequence`. It doesn't fit a number or the text that describes an object, e.g. the name of an enum or the path of a `File`.
-
-Decodes standard and URL-safe base64, with or without padding. Whitespace is ignored. The result is shown as text if it is printable UTF-8, otherwise as hex. If a text isn't base64, frooky logs a warning and the next [level](./README.md#how-frooky-chooses-a-decoder) decides.
-
-**Only use it where you know that the text is base64:** frooky can't tell, as many words are valid base64 too. For example, `"password"` is decoded as `"0xa5ab2cc28add"`. So name it at one parameter, not for every `String` in `types`.
-
-```yaml
-javaClass: android.util.Base64
-hooks:
-  - method: decode
-    params:
-      - [java.lang.String, str, { decoder: base64 }]
-      - [int, flags]
-```
-
-This decodes `"SGVsbG8gZnJvb2t5"` as `"Hello frooky"`, and the base64 of binary data as e.g. `"0x000102030405"`.
-
 ## `hex`: Decode Bytes and Numbers as Hex
 
 **Fits:** bytes, text and numbers, and in C the memory behind a pointer if its size is known, e.g. a whole struct, see [Overview](#overview).
@@ -125,7 +106,7 @@ hooks:
 
 This decodes the bytes of `"Hello frooky"` as `"0x48656c6c6f2066726f6f6b79"`.
 
-Examples for `string`, `base64` and `hex`: [Java](../examples/android/java/03_decoders/03_named_decoders.yaml), [native](../examples/android/native/03_decoders/01_strings_and_buffers.yaml), [Objective-C](../examples/ios/objc/03_decoders/02_named_decoders.yaml), [Swift](../examples/ios/swift/03_decoders/03_named_decoders.yaml)
+Examples for `string` and `hex`: [Java](../examples/android/java/03_decoders/03_named_decoders.yaml), [native](../examples/android/native/03_decoders/01_strings_and_buffers.yaml), [Objective-C](../examples/ios/objc/03_decoders/02_named_decoders.yaml), [Swift](../examples/ios/swift/03_decoders/03_named_decoders.yaml)
 
 ## `sha256`: Decode Bytes as a Checksum
 
@@ -135,7 +116,7 @@ Decodes bytes as a checksum: the SHA-256 of all bytes of a text or a buffer, als
 
 - **The checksum covers the whole buffer.** If only a part of it holds the data, add a [`slice`](./settings.md#slice-decode-only-the-part-with-the-data), which most pointers of C [need anyway](#overview). If the data comes in several calls, each event has the checksum of its part.
 - **A value of more than [`maxBytesRead`](./settings.md#maxbytesread-limit-what-sha256-reads)** gets no checksum, as the one of a part would be wrong.
-- **A `java.security.Key`** is an object and not bytes, so the event shows the key itself. Hash what its getter returns: `{ decoder: { call: [[getEncoded, sha256, { decoder: sha256 }]] } }`.
+- **A `java.security.Key`** is an object and not bytes, so the event shows the key itself. Hash what its getter returns: `{ decoder: { call: [[getEncoded, { decoder: sha256 }]] } }`.
 
 ```yaml
 javaClass: java.security.MessageDigest
@@ -145,7 +126,13 @@ hooks:
       - ["byte[]", input, { decoder: sha256 }]
 ```
 
-This decodes the bytes of `"Hello frooky"` as `"8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a"`.
+This decodes the bytes of `"Hello frooky"` as an object, which says that the value is a checksum and not what the app passed:
+
+```json
+{ "sha256": "8d038d384e5cd7101da9bba52fa14464634bbe28f52f2b018ea03d074014f49a" }
+```
+
+To record only the calls with a known value, add e.g. `argFilter: { equals: 8d038d38... }` with its whole checksum.
 
 Examples: [Java](../examples/android/java/03_decoders/03_named_decoders.yaml), [native](../examples/android/native/03_decoders/12_java_strings_and_byte_arrays.yaml)
 

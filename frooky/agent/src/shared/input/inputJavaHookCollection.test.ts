@@ -159,7 +159,7 @@ describe("inputJavaHookCollection", () => {
           method: "bar",
           settings: { byteFormat: "hex" },
           params: [
-            ["[B", "data", { decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7 }],
+            ["[B", "data", { decoder: "hex", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7 }],
             ["int", "len", { decoder: { bitmask: { A: 1 } } }],
             ["int", "mode", { decoder: { constant: { class: "javax.crypto.Cipher", names: "*_MODE" } } }],
           ],
@@ -170,7 +170,7 @@ describe("inputJavaHookCollection", () => {
 
       const inherited: DecoderSettings = { ...DEFAULT_DECODER_SETTINGS, byteFormat: "hex" };
       expect(hook.params!.map((param) => param.settings)).toEqual([
-        { ...inherited, decoder: "base64", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7, ownLimits: { maxLength: 7 } },
+        { ...inherited, decoder: "hex", argFilter: { matches: "^a" }, slice: { length: "len" }, maxLength: 7, ownLimits: { maxLength: 7 } },
         { ...inherited, decoder: { bitmask: { A: 1 } } },
         { ...inherited, decoder: { constant: { class: "javax.crypto.Cipher", names: "*_MODE" } } },
       ]);

@@ -31,11 +31,11 @@ hookCollections:
         params:
           - [const char16_t *, s]
 
-      # int receive_base64(const char *encoded, int len): the decoded bytes, as text if printable, else as hex
+      # int receive_base64(const char *encoded, int len): a text that ends after `len` characters, and not with a NUL
       # Docs: https://docs.openssl.org/3.0/man3/EVP_EncodeInit/
       - symbol: receive_base64
         params:
-          - [const char *, encoded, { decoder: base64, slice: { length: len } }]
+          - [const char *, encoded, { slice: { length: len } }]
           - [int, len]
 
   # int sqlite3_bind_text16(sqlite3_stmt*, int, const void*, int, void(*)(void*)): the specification only says `void*`, so
@@ -89,7 +89,7 @@ hookCollections:
 #   receive_utf8: "Welcome to the first OWASP MASCon 📱❤️"
 #   receive_utf16: "Grüezi", receive_utf16_cstring: "Hello UTF-16"
 #   sqlite3_bind_text16: argsIn[2].value "Hello SQLite" (decoder: utf16), and texts of Android's own, e.g. "en_US"
-#   receive_base64: "Hello frooky" and "0x000102030405060708090a0b0c0d0e0f", one event per call
+#   receive_base64: "SGVsbG8gZnJvb2t5" and "AAECAwQFBgcICQoLDA0ODw==", one event per call
 #   send_message: "Hello frooky" (byteFormat: auto) and "0x48656c6c6f2066726f6f6b79" (decoder: hex), one event per hook
 #   read_message: argsOut [{name: buf, value: "Hello frooky"}], returnValue 12, and
 #                 argsOut [{name: bytes, value: "0x48656c6c6f2066726f6f6b79"}] (decoder: hex)

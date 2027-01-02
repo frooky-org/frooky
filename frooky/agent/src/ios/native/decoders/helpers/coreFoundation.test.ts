@@ -135,8 +135,8 @@ describe("values of Core Foundation", () => {
 
     expect(decodeWith("CFDataRef", data, "string").value).toBe("abc");
     expect(decodeWith("CFDataRef", data, "hex").value).toBe("0x616263");
-    expect(decodeWith("CFDataRef", data, "sha256").value).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    expect(decodeWith("CFStringRef", nsString("SGVsbG8=").handle, "base64").value).toBe("Hello");
+    expect(decodeWith("CFDataRef", data, "sha256").value).toEqual({ sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" });
+    expect(decodeWith("CFStringRef", nsString("Hi").handle, "hex").value).toBe("0x4869");
   });
 });
 

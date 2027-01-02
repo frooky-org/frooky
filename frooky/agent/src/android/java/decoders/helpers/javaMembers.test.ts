@@ -188,7 +188,7 @@ describe("decoder: fields and call", () => {
     const decoder = { fields: [["iv", "bytes", { byteFormat: "hex" }]], call: [["getIV", { decoder: "sha256" }]] };
 
     expect(JSON.stringify(valueOf("javax.crypto.spec.IvParameterSpec", spec(), { decoder }))).toBe(
-      '{"bytes":"0x0102","getIV":"a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222"}',
+      '{"bytes":"0x0102","getIV":{"sha256":"a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222"}}',
     );
     expect(JSON.stringify(valueOf("java.net.URI", uri(), { decoder: { call: ["getScheme", ["getHost", "server"]] } }))).toBe(
       '{"getScheme":"https","server":"example.org"}',

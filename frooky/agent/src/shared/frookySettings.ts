@@ -215,7 +215,7 @@ export type MemberLabel = string;
  *
  * @public
  */
-export type SharedDecoderName = "string" | "base64" | "hex" | "sha256" | "constant" | "bitmask" | "fields" | "elements";
+export type SharedDecoderName = "string" | "hex" | "sha256" | "constant" | "bitmask" | "fields" | "elements";
 
 /**
  * Decoders of Java hooks, selected with `decoder:`. See docs/decoders/named-decoders.md and docs/decoders/java.md.

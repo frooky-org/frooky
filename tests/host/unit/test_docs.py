@@ -571,7 +571,7 @@ HOOK_DECLARATION = "docs/hook-declaration.md"
     [
         (yaml_problems, HOOK_DECLARATION, "unsigned char \\*, out, ", "decoder: hex", "decoder: hexx", "'hexx' is not one of"),
         (yaml_problems, HOOK_FILES, "^  id: crypto-ecb-mode", "  id:", "  idd:", "'idd' is no field of 'metadata'"),
-        (yaml_problems, HOOK_DECLARATION, "^    returns: { decoder: base64 }", "returns", "return", "'return' is unknown, did you mean 'returns'?"),
+        (yaml_problems, HOOK_DECLARATION, "^    returns: { maxLength: 64 }", "returns", "return", "'return' is unknown, did you mean 'returns'?"),
         (yaml_problems, HOOK_DECLARATION, "^  - symbol: PKCS5", "PKCS5", "*PKCS5", "invalid YAML"),
         (yaml_problems, DECODERS_PAGE, "session, { decoder: { fields: \\[token, user", "decoder", "decode", "'decode' is unknown, did you mean 'decoder'?"),
         (yaml_problems, FILTERS, "^  - \\[int, port", "max:", "maximum:", "'maximum' was unexpected"),

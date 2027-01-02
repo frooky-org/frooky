@@ -120,14 +120,15 @@ A decoder that doesn't fit is left out with a warning, and the next one decides.
 | ------------------------------------ | :--: | :----: | :---------: | :-------------: | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `string`                             |  ✅  |   ✅   |     ✅      |       ✅        | Bytes as text                                                                                                                       |
 | `hex`                                |  ✅  |   ✅   |     ✅      |       ✅        | Bytes or a number as hex                                                                                                            |
-| `base64`                             |  ✅  |   ✅   |     ✅      |       ✅        | Base64 text or bytes as the bytes it encodes                                                                                        |
 | `constant`                           |  ✅  |   ✅   |     ✅      |       ✅        | An integer as the name of its constant                                                                                              |
 | `bitmask`                            |  ✅  |   ✅   |     ✅      |       ✅        | Combined flags in an integer as the names of those that are set                                                                     |
-| `sha256`                             |  ✅  |   ✅   |     ✅      |       ✅        | A checksum in place of the bytes, which frooky calculates, to find a known key or file                                              |
+| `sha256`                             |  ✅  |   ✅   |     ✅      |       ✅        | `{ "sha256": ... }`: a checksum in place of the bytes, which frooky calculates, to find a known key or file                         |
 | `{ fields: [a, [b, name]] }`         |  ✅  |   ✅   |     ✅      |       ✅        | These fields of an object or a struct. `fields`: all                                                                                |
 | `elements`                           |  ✅  |   ✅   |     ✅      |       ✅        | Each element of a list, an array or a map. **Can run code of the app**, if the app has written the list or map itself               |
 | `{ call: [getA, [isB, name]] }`      |  ✅  |   ❌   |     ✅      |      some       | What these methods return. Only methods without arguments. **Runs code of the app, which can change what it does**: prefer `fields` |
 | `fd`, `utf16`, `nullTerminatedArray` |  ❌  |   ✅   |  C values   |       ❌        | See [native.md](./native.md)                                                                                                        |
+
+There is no decoder for Base64: hook the method that decodes it, e.g. `decode` of `android.util.Base64`, and read its return value.
 
 A field or a method can have settings of its own, like a parameter: `{ fields: [token, [key, { decoder: hex }]] }`.
 

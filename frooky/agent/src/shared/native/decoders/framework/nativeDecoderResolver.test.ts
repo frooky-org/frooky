@@ -338,7 +338,7 @@ describe("values of C", () => {
   });
 
   describe("decoders of all languages", () => {
-    it("string, hex, base64 and sha256 read the memory of a pointer", () => {
+    it("string, hex and sha256 read the memory of a pointer", () => {
       expect(decode("void *", text("hello"), { decoder: "string" })).toEqual({ type: "void *", value: "hello" });
       expect(valueOf("uint8_t[16]", text("hello"), { decoder: "string" })).toBe("hello");
       expect(valueOf("const char *", bytesAt(0x48, 0x69, 0x00, 0x21), { decoder: "hex" })).toBe("0x4869");
@@ -346,9 +346,9 @@ describe("values of C", () => {
       expect(valueOf("SSL *", bytesAt(1, 2, 3, 4), { decoder: "hex", maxLength: 2 }, { length: 4 })).toBe("0x0102...");
       expect(valueOf("int *", intsAt(1, 2), { decoder: "hex" })).toBe("0x01000000");
       expect(valueOf("int *", intsAt(1, 2), { decoder: "hex" }, { length: 2 })).toBe("0x0100000002000000");
-      expect(valueOf("void *", text("abc"), { decoder: "sha256" }, { length: 3 })).toBe(
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-      );
+      expect(valueOf("void *", text("abc"), { decoder: "sha256" }, { length: 3 })).toEqual({
+        sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      });
       expect(valueOf("void *", NULL, { decoder: "hex" }, { length: 4 })).toBeNull();
       expect(warnings()).toEqual([]);
     });
@@ -356,9 +356,9 @@ describe("values of C", () => {
     it("sha256 reads at most `maxBytesRead`, and shows a larger value as without it", () => {
       const zeros = Memory.alloc(1024 * 1024 + 1);
       const decoder = "sha256" as const;
-      const ofLength = (length: number) => Checksum.compute("sha256", new ArrayBuffer(length));
-      expect(valueOf("void *", zeros, { decoder }, { length: 1024 * 1024 })).toBe(ofLength(1024 * 1024));
-      expect(valueOf("void *", zeros, { decoder, maxBytesRead: 1024 * 1024 + 1 }, { length: 1024 * 1024 + 1 })).toBe(ofLength(1024 * 1024 + 1));
+      const ofLength = (length: number) => ({ sha256: Checksum.compute("sha256", new ArrayBuffer(length)) });
+      expect(valueOf("void *", zeros, { decoder }, { length: 1024 * 1024 })).toEqual(ofLength(1024 * 1024));
+      expect(valueOf("void *", zeros, { decoder, maxBytesRead: 1024 * 1024 + 1 }, { length: 1024 * 1024 + 1 })).toEqual(ofLength(1024 * 1024 + 1));
       expect(warnings()).toEqual([]);
 
       expect(valueOf("void *", zeros, { decoder, maxLength: 2 }, { length: 1024 * 1024 + 1 })).toBe("0x0000...");
@@ -366,17 +366,16 @@ describe("values of C", () => {
       expect(warnings()[0]).toBe("Decoder 'sha256' failed on void *: Error: it has more than 1048576 bytes, the limit of 'maxBytesRead'");
     });
 
-    it("string and hex show a number, and base64 doesn't fit one", () => {
+    it("string and hex show a number, and sha256 doesn't fit one", () => {
       expect([valueOf("int", ptr(255), { decoder: "string" }), valueOf("bool", ptr(1), { decoder: "string" })]).toEqual(["255", "true"]);
       expect([valueOf("int", ptr(255), { decoder: "hex" }), valueOf("bool", ptr(1), { decoder: "hex" })]).toEqual(["0xff", "0x1"]);
       expect(warnings()).toEqual([]);
-      expect(valueOf("int", ptr(255), { decoder: "base64" })).toBe(255);
-      expect(warnings()[0]).toContain("base64");
+      expect(valueOf("int", ptr(255), { decoder: "sha256" })).toBe(255);
+      expect(warnings()[0]).toContain("sha256");
     });
 
-    it("string, hex and base64 read what the pointers behind a pointer point to", () => {
+    it("string and hex read what the pointers behind a pointer point to", () => {
       expect(valueOf("char **", pointersAt(text("hi")), { decoder: "hex" })).toBe("0x6869");
-      expect(valueOf("void **", pointersAt(text("SGVsbG8=")), { decoder: "base64" })).toBe("Hello");
       expect(valueOf("void **", pointersAt(text("a"), NULL), { decoder: "string" }, { length: 2 })).toEqual(["a", null]);
     });
 
@@ -399,20 +398,6 @@ describe("values of C", () => {
       expect(valueOf("double", ptr("0xbff0000000000000"), { decoder: "hex" })).toBe("0xbff0000000000000");
     });
 
-    it("base64 decodes text, and only reads as much as maxLength needs", () => {
-      expect(valueOf("char *", text("SGVsbG8="), { decoder: "base64" })).toBe("Hello");
-      expect(valueOf("void *", text("--SGVsbG8=--"), { decoder: "base64" }, { offset: 2, length: 8 })).toBe("Hello");
-      expect(valueOf("void *", text("AAECAwQFBgcICQoLDA0ODw=="), { decoder: "base64" })).toBe("0x000102030405060708090a0b0c0d0e0f");
-      expect(valueOf("void *", text("SGVsbG8gV29ybGQ="), { decoder: "base64", maxLength: 4 }, { length: 1_000_000_000 })).toBe("Hell...");
-      expect(warnings()).toEqual([]);
-      const invalid = text("not-valid-base64*");
-      expect([valueOf("char *", invalid, { decoder: "base64" }), valueOf("void *", invalid, { decoder: "base64" })]).toEqual([
-        "not-valid-base64*",
-        invalid.toString(),
-      ]);
-      expect(warnings()).toHaveLength(2);
-    });
-
     it("apply to the elements of an array if they don't fit the array", () => {
       expect(valueOf("int *", intsAt(1, 2), { decoder: { constant: { ONE: 1, TWO: 2 } } }, { length: 2 })).toEqual(["ONE", "TWO"]);
       expect(valueOf("int *", intsAt(2), { decoder: { constant: { TWO: 2 } } })).toBe("TWO");
@@ -420,8 +405,8 @@ describe("values of C", () => {
     });
 
     it("are left out with a warning if they fit nothing", () => {
-      expect(valueOf("int", ptr(7), { name: "n", decoder: "base64" })).toBe(7);
-      expect(warnings()).toEqual(["Decoder 'base64' doesn't fit int 'n'"]);
+      expect(valueOf("int", ptr(7), { name: "n", decoder: "sha256" })).toBe(7);
+      expect(warnings()).toEqual(["Decoder 'sha256' doesn't fit int 'n'"]);
     });
   });
 
