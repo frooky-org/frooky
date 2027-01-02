@@ -304,11 +304,7 @@ describe("the decoder of a value", () => {
       expect(decoder.decode(rex)).toEqual({ type: "Dog", value: "a Dog" });
       expect(decoder.decode(bit).value).toEqual({ type: "Puppy", value: "a Puppy" });
       expect(decoder.decode(null).value).toBeNull();
-      expect(valueOf("list", [7, "a", null])).toEqual([
-        { type: "int", value: 7 },
-        { type: "text", value: "a" },
-        { type: "null", value: null },
-      ]);
+      expect(valueOf("list", [7, "a", null])).toEqual([{ type: "int", value: 7 }, { type: "text", value: "a" }, null]);
     });
 
     it("isn't one that runs code of the app, unless a hook file names it or the entry is for exactly this class", () => {

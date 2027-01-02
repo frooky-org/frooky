@@ -82,7 +82,7 @@ describe("decoding a Bundle", () => {
       blob: typed("[B", "0x0041"),
       scores: typed("[I", [1, 2]),
       names: typed("[Ljava.lang.String;", ["a", "b"]),
-      empty: typed("null", null),
+      empty: null,
     });
     expect(valueOf("android.os.Bundle", Bundle.$new())).toEqual({});
   });

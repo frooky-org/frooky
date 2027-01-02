@@ -477,7 +477,7 @@ describe("Java texts", () => {
 describe("Java lists", () => {
   it("lists the elements of an Iterable, each by its own class", () => {
     expect(valueOf("java.util.List", javaList("a", null, integer(1), javaList()))).toEqual(
-      typed("java.util.ArrayList", [typedString("a"), typed("null", null), typed("java.lang.Integer", 1), typed("java.util.ArrayList", [])]),
+      typed("java.util.ArrayList", [typedString("a"), null, typed("java.lang.Integer", 1), typed("java.util.ArrayList", [])]),
     );
   });
 
@@ -527,7 +527,7 @@ describe("Java maps", () => {
     ]);
 
     expect(JSON.stringify(valueOf("java.util.LinkedHashMap", map))).toBe(
-      '{"__proto__":{"type":"java.lang.String","value":"a"},"null":{"type":"java.lang.String","value":"b"},"null #2":{"type":"null","value":null}}',
+      '{"__proto__":{"type":"java.lang.String","value":"a"},"null":{"type":"java.lang.String","value":"b"},"null #2":null}',
     );
   });
 
@@ -589,7 +589,7 @@ describe("Java maps", () => {
 
     const decoded = valueOf("android.content.ContentValues", values);
 
-    expect(decoded).toEqual({ name: typedString("Alice"), blob: typed("[B", "0x0001"), empty: typed("null", null) });
+    expect(decoded).toEqual({ name: typedString("Alice"), blob: typed("[B", "0x0001"), empty: null });
     expect(valueOf("android.content.ContentValues", Java.cast(values, Java.use("java.lang.Object")), { maxItems: 1 })["..."]).toBe(
       "[truncated at 1]",
     );

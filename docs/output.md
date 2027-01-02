@@ -305,14 +305,14 @@ A failed native call can also have an [`errno`](./decoders/settings.md#errno-add
 }
 ```
 
-If an object is of another class than the declared one, it also has an `objectClass`. Each object in a list or a map of Java or Objective-C, and in a field that is declared as another type, has a `type` of its own:
+If an object is of another class than the declared one, it also has an `objectClass`. Each object in a list or a map of Java or Objective-C, and in a field that is declared as another type, has a `type` of its own. A `null` there is only `null`, without a `type`:
 
 ```json
 {
   "type": "java.util.Set",
   "name": "roles",
   "objectClass": "java.util.HashSet",
-  "value": [{ "type": "java.lang.String", "value": "admin" }]
+  "value": [{ "type": "java.lang.String", "value": "admin" }, null]
 }
 ```
 

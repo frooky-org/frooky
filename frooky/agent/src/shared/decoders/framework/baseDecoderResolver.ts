@@ -133,7 +133,7 @@ export abstract class BaseDecoderResolver<T> {
     }
     const decoders = new Map<string, Decode<T>>();
     return (value, slice, owner) => {
-      if (this.isNull(value)) return declared === undefined ? withType("null", null) : null;
+      if (this.isNull(value)) return null;
       const type = runtimeTypeOf(value);
       let decode = decoders.get(type);
       if (!decode) decoders.set(type, (decode = this.decoderOfType(type, declared, own, around)));
