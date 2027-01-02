@@ -12,14 +12,16 @@ from benchmark_lib import install as benchmark_install
 from benchmark_lib import load as benchmark_load
 from benchmark_lib import tables as generate_benchmark_tables
 from benchmark_lib._performance_charts import CHARTS, IOS, WIDTH, Chart, bars, draw_chart, read_totals
-from benchmark_lib._performance_rows import END_TO_END
-from benchmark_lib._performance_sentences import Sentence, differences, rounded, sentences, span
+from benchmark_lib._performance_rows import END_TO_END, EXAMPLES
+from benchmark_lib._performance_sentences import Sentence, rounded, sentences
 from benchmark_lib.tables import (
     BENCHMARKS,
+    MULTIPLICATION_SIGN,
     Device,
     PageError,
     Table,
     fill_chart,
+    fill_examples,
     fill_page,
     fill_table,
     installation_rows,
@@ -214,7 +216,7 @@ def test_a_sentence_needs_all_devices():
 
     data["hooks"]["i"] = {}
     texts = [sentence.text for sentence in page_sentences(data, DEVICES, {"API 35 x86_64", "iPhone"})]
-    assert any("simple native hook" in text for text in texts)
+    assert any("frooky at commit" in text for text in texts)
 
 
 def test_replace_numbers_changes_only_the_numbers():
@@ -232,13 +234,30 @@ def test_rounded(value, expected):
     assert rounded(value) == expected
 
 
-def test_span_shows_equal_ends_once():
-    assert (span([3, 1.44, 2]), span([1.01, 1.02])) == ("1.4-3", "1")
+def example_rows(text: str) -> list[list[str]]:
+    lines = text.split("\n")
+    start = next(index for index, line in enumerate(lines) if line.startswith("| Rule"))
+    return [[cell.strip() for cell in line.strip("|").split("|")] for line in lines[start + 2 : lines.index("", start)]]
 
 
-def test_differences_use_every_pair_on_every_device():
-    data = {device: {"a": {"ns": [3]}, "b": {"ns": [1]}, "c": {"ns": [9]}} for device in ("x", "y")}
-    assert differences(data, [("a", "b"), ("c", "b")], "ns") == [2, 8, 2, 8]
+def test_an_example_shows_the_times_of_one_device_and_the_gain():
+    devices = {"x": Device("API 36 ARM64", {}), "i": Device("iPhone", {})}
+    data = {device: {case: {"wallNs": [time, time]} for cases in EXAMPLES.values() for case in cases} for device, time in (("x", 2000), ("i", 9000))}
+    data["x"]["java: callerFilter drops"] = {"wallNs": [100, 100]}
+    filled = fill_examples(read_pages(), data, devices)
+    rows = {row[1]: row[2:] for row in example_rows(filled)}
+    assert rows["Java hook, a short text: recorded, or dropped by a `callerFilter`"] == ["2.0", "0.1", f"**20{MULTIPLICATION_SIGN}**"]
+    assert rows["Native hook: with `nativeStackTrace`, or without"] == ["2.0", "2.0", f"1.0{MULTIPLICATION_SIGN}"]
+    assert "Time per call, medians of 2 runs" in filled
+
+
+def test_a_failed_case_of_an_example_has_no_gain():
+    data = {"x": {case: {"error": "the app ended"} for cases in EXAMPLES.values() for case in cases}}
+    assert all(row[2:] == ["…", "…", "…"] for row in example_rows(fill_examples(read_pages(), data, {"x": Device("API 36 ARM64", {})})))
+
+
+def test_examples_stay_without_results_of_their_device():
+    assert fill_examples(read_pages(), {"i": {}}, DEVICES) == read_pages()
 
 
 def test_the_devices_of_the_page_are_the_columns_of_its_tables():

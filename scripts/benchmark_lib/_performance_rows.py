@@ -115,9 +115,7 @@ WILDCARDS: Rows = {
     "Swift: `hash(into:)` in `Foundation.URL*`": "swift: 1 method in Foundation.URL*",
 }
 
-# Only in the table of docs/best-practices.md.
 SHORT_TEXTS = ("native: hook with a string of 16 bytes", "java: hook with a string of 16 characters", "objc: hook with an NSString", "swift: hook with a String")
-LONG_JAVA_LIST = "java: hook with an ArrayList of 100 strings"
 LANGUAGES = {"native": "Native", "java": "Java", "objc": "Objective-C", "swift": "Swift (preview)"}
 DROPPED_CALLS: Rows = {
     label: case
@@ -130,6 +128,19 @@ DROPPED_CALLS: Rows = {
         # C functions have no objects.
         *([(f"{language}: dropped by the class of the object ²", f"{kind}: inherited method of another class drops")] if kind != "native" else []),
     )
+}
+
+# The table of docs/best-practices.md, with the times of one device: the cases before and after following a rule, by the example in the page.
+EXAMPLE_DEVICE = "API 36 ARM64"
+EXAMPLES: dict[str, tuple[str, str]] = {
+    "A function of 1 µs: with a simple native hook, or without a hook": ("native end to end: simple hook", "native end to end: not hooked"),
+    "Two arguments and the return value: Java hook, or native hook": ("java end to end: return value", "native end to end: return value"),
+    "Native hook, a short text: recorded, or dropped by a `callerFilter`": ("native: hook with a string of 16 bytes", "native: callerFilter drops"),
+    "Java hook, a short text: recorded, or dropped by a `callerFilter`": ("java: hook with a string of 16 characters", "java: callerFilter drops"),
+    "Native hook: two parameters and the return value, or only an `int` parameter": ("native end to end: return value", "native end to end: simple decoder"),
+    "Native hook: with an `inout` buffer of 16 bytes, or without the buffer": ("native end to end: inout", "native end to end: return value"),
+    "Native hook: with `nativeStackTrace`, or without": ("native end to end: nativeStackTrace", "native end to end: inout"),
+    "Java hook: a list with 100 texts, or one short text": ("java: hook with an ArrayList of 100 strings", "java: hook with a string of 16 characters"),
 }
 
 BANDWIDTH: Rows = {

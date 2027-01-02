@@ -20,7 +20,7 @@ from typing import Any
 from device_lib._device import AGENT_DIR, ROOT
 
 from benchmark_lib._performance_charts import CHARTS, IOS, Chart, draw_chart, read_totals
-from benchmark_lib._performance_rows import BANDWIDTH, DROPPED_CALLS, END_TO_END, INSTALLATION, INSTALLATION_CASES, INSTALLATION_STEPS, WILDCARDS, Rows
+from benchmark_lib._performance_rows import BANDWIDTH, DROPPED_CALLS, END_TO_END, EXAMPLE_DEVICE, EXAMPLES, INSTALLATION, INSTALLATION_CASES, INSTALLATION_STEPS, WILDCARDS, Rows
 from benchmark_lib._performance_sentences import Data, Sentence, sentences
 from benchmark_lib.hooks import problem_of
 from benchmark_lib.load import rate
@@ -41,6 +41,8 @@ NO_CASE = "-"
 SEPARATOR = " / "
 # As wide as a digit in most fonts, and Markdown keeps it.
 FIGURE_SPACE = "\u2007"
+BOLD_FROM = 1.5
+MULTIPLICATION_SIGN = "\N{MULTIPLICATION SIGN}"
 RUNS = re.compile(r"(medians of|in all) (?:…|\d+(?: to \d+)?)(?= runs)")
 FILE_CHECK_SECONDS = 2
 
@@ -58,6 +60,11 @@ class Device:
 def number(value: float, decimals: int) -> str:
     smallest = 10**-decimals
     return f"<{smallest}" if decimals and 0 <= value < smallest else f"{value:.{decimals}f}"
+
+
+def gain_text(factor: float, suffix: str = "") -> str:
+    text = f"{factor:.{0 if factor >= 10 else 1}f}{MULTIPLICATION_SIGN}{suffix}"
+    return f"**{text}**" if round(factor, 1) >= BOLD_FROM else text
 
 
 def kind_of(report: dict[str, Any]) -> str:
@@ -174,13 +181,18 @@ def with_runs(line: str, counts: Iterable[int]) -> str:
     return RUNS.sub(lambda match: f"{match[1]} {' to '.join(map(str, [fewest, *more[-1:]]))}", line)
 
 
+def find_table(lines: list[str], title: str) -> tuple[int, int]:
+    """The line of its header, and the one after its last row."""
+    starts = [index for index, line in enumerate(lines) if line.startswith("|") and cells_of(line)[0] == title]
+    if len(starts) != 1:
+        raise PageError(f"{len(starts)} tables with the title '{title}' instead of 1")
+    return starts[0], lines.index("", starts[0])
+
+
 def fill_table(text: str, table: Table, devices: dict[str, Device]) -> str:
     """Writes the numbers of the measured devices into the table of the page. It keeps the other cells, and those of cases that a platform doesn't have."""
     lines = text.split("\n")
-    starts = [index for index, line in enumerate(lines) if line.startswith("|") and cells_of(line)[0] == table.title]
-    if len(starts) != 1:
-        raise PageError(f"{len(starts)} tables with the title '{table.title}' instead of 1")
-    header, end = starts[0], lines.index("", starts[0])
+    header, end = find_table(lines, table.title)
     ids = {devices[device_id].column: device_id for device_id in table.data if device_id in devices}
     columns = [ids.get(column) for column in columns_of(lines[header])]
     unused = dict(table.rows)
@@ -200,6 +212,40 @@ def fill_table(text: str, table: Table, devices: dict[str, Device]) -> str:
         raise PageError(f"the table '{table.title}' has no row '{next(iter(unused))}'")
     if table.runs and (counts := sorted({table.runs(result) for result in shown if result and not problem_of(result)})):
         lines[end + 1] = with_runs(lines[end + 1], counts)
+    return "\n".join(lines)
+
+
+def fill_examples(text: str, data: Data, devices: dict[str, Device]) -> str:
+    """Writes the times before and after following each rule, and the gain, if the device of the table was measured."""
+    device_id = next((device_id for device_id in data if devices[device_id].column == EXAMPLE_DEVICE), None)
+    if device_id is None:
+        return text
+    lines = text.split("\n")
+    header, end = find_table(lines, "Rule")
+    unused = dict(EXAMPLES)
+    runs: set[int] = set()
+    for index in range(header + 2, end):
+        rule, example, *_ = cells_of(lines[index])
+        if example not in unused:
+            raise PageError(f"no benchmark for the example '{example}': add it to _performance_rows.py")
+        times: list[float | None] = []
+        for case in unused.pop(example):
+            result = data[device_id].get(case, {})
+            if problem := problem_of(result) if result else "not measured":
+                print(f"No number for '{case}' on {device_id}: {problem}", file=sys.stderr)
+                times.append(None)
+                continue
+            # The same time as in the chart that has this case.
+            times.append(statistics.median(result.get("stackedNs", result["wallNs"])) / NS_PER["µs"])
+            runs.add(len(result["wallNs"]))
+        before, after = times
+        cells = [NOT_MEASURED if time is None else number(time, 1) for time in times]
+        gain = NOT_MEASURED if before is None or after is None else gain_text(before / after)
+        lines[index] = f"| {' | '.join([rule, example, *cells, gain])} |"
+    if unused:
+        raise PageError(f"the table 'Rule' has no example '{next(iter(unused))}'")
+    if runs:
+        lines[end + 1] = with_runs(lines[end + 1], runs)
     return "\n".join(lines)
 
 
@@ -322,6 +368,7 @@ def fill_page(text: str, data: dict[str, Data], devices: dict[str, Device]) -> s
     for table in page_tables(data):
         if table.data:
             text = fill_table(text, table, devices)
+    text = fill_examples(text, data["hooks"], devices)
     for chart in CHARTS:
         results = installation_rows(data["install"]) if chart.title in INSTALLATION else data["hooks"]
         if results:

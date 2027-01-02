@@ -34,7 +34,7 @@ With three settings, one for each part of a call:
 
 - **With several filters,** a call is only recorded if all of them match. To record it if one of them matches, declare the hook once for each filter.
 - **A dropped call still runs in the app,** but has no event. The [hook statistics](./cli.md#hook-statistics) (key `s`) count it as `Filtered`. Nothing else drops calls: a decoder, also the `names` of one, only changes how a value is shown.
-- **A `callerFilter` is the fastest,** as frooky checks it before it decodes anything. See [Best Practices](./best-practices.md#keep-the-app-fast-and-stable) for the times.
+- **A `callerFilter` is the fastest,** as frooky checks it before it decodes anything. See [Dropped Calls](./performance.md#dropped-calls) for the times.
 
 **Also without a filter, an inner call of the same hook isn't recorded:** if a hooked method calls another overload of itself, or `super` on the same object, and one hook matches both, only the outer call has an event. With a hook for each of them, both have one. See [Capture an Event](./under-the-hood/events.md#capture-an-event).
 

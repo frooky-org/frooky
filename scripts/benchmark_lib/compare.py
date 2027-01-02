@@ -27,15 +27,13 @@ from benchmark_lib._benchmark import by_machine
 from benchmark_lib._performance_rows import END_TO_END
 from benchmark_lib.hooks import FRIDA_ALONE, NOT_HOOKED, problem_of
 from benchmark_lib.load import rate
-from benchmark_lib.tables import number
+from benchmark_lib.tables import gain_text, number
 
 OLDEST_VERSION = "v0.13.0b1"
 BEFORE, NOW = "before", "now"
 RUNS = 3
 SAME = 1.07
 UNCLEAR = "unclear"
-BOLD_FROM = 1.5
-MULTIPLICATION_SIGN = "\N{MULTIPLICATION SIGN}"
 VERSIONS_FILE = "versions.json"
 RUN_FILE = re.compile(r".+-(?P<command>[a-z]+)-(?P<version>before|now)-\d+\.json")
 
@@ -103,8 +101,7 @@ class Row:
         if self.unclear:
             return UNCLEAR
         factor = max(self.ratio, 1 / self.ratio)
-        text = f"{factor:.{0 if factor >= 10 else 1}f}{MULTIPLICATION_SIGN}" + (" slower" if self.slower else "")
-        return f"**{text}**" if round(factor, 1) >= BOLD_FROM else text
+        return gain_text(factor, " slower" if self.slower else "")
 
 
 LANGUAGES = {"native": "Native", "java": "Java", "objc": "Objective-C", "swift": "Swift (preview)"}
