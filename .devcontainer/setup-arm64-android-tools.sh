@@ -15,7 +15,7 @@ declare -A BUILD_TOOLS_36_0_0=(
     [split-select]=fb7f0c3c87dbd4243d7e1277ba64ded2399389244058b6a4c969cc615360766c
     [zipalign]=e8856fb24b10095eb6e940c577ce96d89ddbfc45aa0f7eeaef1597ef68f11a12
 )
-NDK_R28C=971302c1f7d00bcab9479fa9e27a4d366efcbfb6514635decb054dac7fdac328
+NDK_R28C=09df105e90f3636c966ad1000da5b48318b3291673d9f871d8aab55d24e78c71
 
 ARCH="$(uname -m)"
 if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
