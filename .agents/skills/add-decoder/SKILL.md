@@ -11,7 +11,7 @@ Read these first, as this skill doesn't repeat them:
 - [Where to Change Something](../../../docs/under-the-hood/decoders.md#where-to-change-something) (which file to edit), [Registries](../../../docs/under-the-hood/decoders.md#registries) and [Decoder Code](../../../docs/under-the-hood/decoders.md#decoder-code) (the helper functions, and what happens if `decode()` returns `undefined` or throws)
 - [Writing a Decoder](../../../docs/develop.md#writing-a-decoder): the steps, with a complete example
 
-**Make the smallest change that gives the output you want,** and look at the output without one first: most classes need nothing, as an object is shown by its own text or its fields. Most others need an entry in a registry, no code. A class of an app or a library never goes into frooky, but into `types` of a hook file.
+**Make the smallest change that gives the output you want,** and look at the output without one first: most classes need nothing, as an object is shown by its own text or its class and id. Most others need an entry in a registry, no code. A class of an app or a library never goes into frooky, but into `types` of a hook file.
 
 ## Requirements
 
@@ -57,8 +57,8 @@ It has the form of `types` in a hook file: try it there first, with a real app. 
 
 - **Prefer `fields` to `call`,** as reading a field has no effect. Fields of Android's classes keep their names over many versions, but check that in the source.
 - **Name what matters,** with a readable name (`["mExtras", "extras"]`), instead of showing all of a class with many members.
-- **`decoder: "fields"`** if the text leaves out what matters, changes the object or asks another process, **`"string"`** if frooky shows the fields but the text says it better, and **`"objectId"`** for an object that holds no data, e.g. a `Looper`.
-- **For a subclass that the app has written,** only `fields` and `objectId` of an entry apply, as they run no code of it (`withoutAppCode()` in `baseDecoderResolver.ts`).
+- **`decoder: "fields"`** if the text leaves out what matters, changes the object or asks another process, **`"string"`** if an entry for a superclass shows something else but the text says it better, and **`"reference"`** (the class and the id) if its `toString()` fails or waits for a lock, e.g. of an `Executor`.
+- **For a subclass that the app has written,** only `fields` and `reference` of an entry apply, as they run no code of it (`withoutAppCode()` in `baseDecoderResolver.ts`).
 - **A new kind of list, map, text or number** needs a function in its entry, e.g. `{ decoder: "elements", map: mapEntries }`, from `helpers/<language>Values.ts`. Read Objective-C objects with `objcMessages` (`objc/objcBridgeWorkarounds.ts`), not with the much slower `new ObjC.Object()`.
 - **The key in Swift** is the type with its module, without generic arguments. A Swift type that is a class in Objective-C too needs no entry: it is shown by the text of that class.
 - **The name of a basic C type** is only for one with the same size and sign on every architecture of the platform.

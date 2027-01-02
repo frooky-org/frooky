@@ -219,14 +219,6 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
         ],
       },
     },
-    "android.app.SharedPreferencesImpl.EditorImpl": {
-      decoder: {
-        fields: [
-          ["mModified", "modified"],
-          ["mClear", "clear"],
-        ],
-      },
-    },
     "java.net.URLConnection": { decoder: { fields: ["url"] } },
     "android.database.sqlite.SQLiteDatabase": { decoder: { fields: [["mConfigurationLocked", "path", { decoder: { field: "path" } }]] } },
     "android.database.sqlite.SQLiteProgram": {
@@ -257,23 +249,10 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
       },
     },
 
-    // What an app works with, not data.
-    ...all(
-      [
-        "android.app.PendingIntent",
-        "android.content.Context",
-        "android.content.res.Resources",
-        "android.os.Handler",
-        "android.os.Looper",
-        "android.transition.Transition",
-        "android.transition.TransitionValues",
-        "android.webkit.WebView",
-        "java.lang.ClassLoader",
-        "java.util.concurrent.Executor",
-        "kotlin.coroutines.Continuation",
-      ],
-      { decoder: "objectId" },
-    ),
+    // Their toString() fails, waits for a lock or looks up debug information in every call of a `suspend` function.
+    ...all(["android.transition.TransitionValues", "java.util.concurrent.Executor", "kotlin.coroutines.Continuation"], {
+      decoder: "reference",
+    }),
 
     ...all(
       [
@@ -315,6 +294,7 @@ export const JAVA_REGISTRY: Readonly<Record<string, KnownType<any>>> = withDecod
         "android.os.Message",
         "android.os.ParcelFileDescriptor",
         "android.telephony.SubscriptionInfo",
+        "java.net.DatagramPacket",
         "java.net.HttpCookie",
         "java.net.NetworkInterface",
         "java.security.KeyStore.Entry",

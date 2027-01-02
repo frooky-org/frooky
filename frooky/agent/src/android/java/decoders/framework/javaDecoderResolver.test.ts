@@ -116,9 +116,9 @@ describe("the runtime class of a Java value", () => {
       object.value.value = value;
       return object;
     });
-    const decoder = decoderOf("java.lang.Object");
+    const decoder = decoderOf("java.lang.Object", { decoder: "fields" });
 
-    expect(decoder.decode(objects[0]).value).toEqual(typed("frooky.test.SameName", { value: 1 }));
+    expect(decoder.decode(objects[0]).value).toEqual({ value: 1 });
     expect(decoder.decode(objects[1]).value).toMatch(/^frooky\.test\.SameName@/);
   });
 });
@@ -215,24 +215,6 @@ describe("the named decoders on Java values", () => {
     expect(warnings()).toEqual([]);
     expect(valueOf("[C", chars, { decoder: "sha256", maxBytesRead: 2 })).toBe("abc");
     expect(warnings()).toHaveLength(1);
-  });
-
-  it("objectId: shows an object as its class and its identity hash code", () => {
-    const list = javaList("a");
-    const objectId = (Java.use("java.lang.System").identityHashCode(list) >>> 0).toString(16);
-
-    expect(decode("java.util.List", list, { decoder: "objectId", name: "items" })).toEqual({
-      type: "java.util.List",
-      name: "items",
-      value: "java.util.ArrayList",
-      objectId,
-    });
-    expect(decode("[B", text("a"), { decoder: "objectId" }).value).toBe("[B");
-  });
-
-  it("objectId: shows an array of objects by its elements, as Frida has no reference to it", () => {
-    expect(valueOf("[Ljava.lang.String;", ["a", "b"], { decoder: "objectId" })).toEqual(["a", "b"]);
-    expect(warnings()[0]).toContain("not the array itself");
   });
 
   it("adds the objectId to an object, whatever its decoder shows, and not to the objects in it", () => {

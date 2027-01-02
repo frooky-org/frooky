@@ -941,7 +941,7 @@ describe("SwiftHookManager", () => {
 
     it("gives a class instance with `objectId: true` its address, as the events about it have", async () => {
       const boxes: NativePointer[] = [];
-      const returns = { ...DEFAULT_DECODER_SETTINGS, objectId: true };
+      const returns = { ...DEFAULT_DECODER_SETTINGS, objectId: true, decoder: "fields" as const };
 
       const events = await eventsOf(swiftHook("MastgTest", "box", { returns }), (address) => {
         boxes.push(new NativeFunction(address, "pointer", [])());
@@ -950,6 +950,14 @@ describe("SwiftHookManager", () => {
       const { objectId, ...identified } = events[0].returnValue!;
       expect(identified).toEqual({ type: "MASTestApp.MastgBox", value: { value: 7 } });
       expect(boxes.map(String)).toContain(String(objectId));
+    });
+
+    it("shows an instance without a text by its class and address, also with `objectId: true`", async () => {
+      const returns = { ...DEFAULT_DECODER_SETTINGS, objectId: true };
+      const events = await eventsOf(swiftHook("MastgTest", "box", { returns }), (address) => new NativeFunction(address, "pointer", [])());
+
+      const { objectId, ...shown } = JSON.parse(events[0].toJsonText()).returnValue;
+      expect(shown).toEqual({ type: "MASTestApp.MastgBox", value: `MASTestApp.MastgBox@${objectId}` });
     });
 
     it("records a class method as static without objectId, with an Int as a number", async () => {
@@ -1703,12 +1711,15 @@ describe("SwiftHookManager", () => {
       ]);
     });
 
-    it("decodes a class instance by its fields", async () => {
+    it("decodes a class instance by its class and address, and by its fields with `types`", async () => {
       const events = await eventsOfCallers(swiftHook(CATALOG, "passBox"), ["callBox"]);
 
       expect(events[0].argsIn![0].type).toBe(`${TARGET_APP}.MastgBox`);
-      expect(events[0].argsIn![0].value).toEqual({ value: CATALOG_INT_1 });
-      expect(events[0].returnValue?.value).toEqual(events[0].argsIn![0].value);
+      expect(events[0].argsIn![0].value).toMatch(/^MASTestApp\.MastgBox@0x[0-9a-f]+$/);
+      expect(events[0].returnValue?.value).toBe(events[0].argsIn![0].value);
+      const { settings: settingsByType } = readTypes({ MastgBox: { decoder: "fields" } });
+      const withFields = await eventsOfCallers(swiftHook(CATALOG, "passBox", { settingsByType }), ["callBox"]);
+      expect(withFields[0].argsIn![0].value).toEqual({ value: CATALOG_INT_1 });
     });
 
     it("decodes a closure as the address of its function, and the value it returns", async () => {
@@ -1912,8 +1923,8 @@ describe("SwiftHookManager", () => {
 
       const square = { type: "MASTestApp.MastgSquare", value: { side: CATALOG_INT_1 } };
       expect(valuesOf(shape)).toEqual([[[square], square]]);
-      const { type, value } = named[0].argsIn![0].value as { type: string; value: object };
-      expect([type, Object.keys(value)]).toEqual(["MASTestApp.MastgBox", ["value"]]);
+      const { type, value } = named[0].argsIn![0].value as { type: string; value: string };
+      expect([type, value.split("@")[0]]).toEqual(["MASTestApp.MastgBox", "MASTestApp.MastgBox"]);
       expect(named[0].returnValue?.value).toEqual(named[0].argsIn![0].value);
     });
 
@@ -2479,7 +2490,7 @@ describe("SwiftHookManager", () => {
         );
 
         expect(initEvent?.argsIn).toEqual([{ type: "Swift.String", name: "apiKey", value: "frooky-api-key" }]);
-        expect(initEvent?.returnValue?.value).toEqual({ apiKey: "frooky-api-key" });
+        expect(initEvent?.returnValue?.value).toBe(`MastgSDK.MastgAnalytics@${initEvent?.objectId}`);
         for (const event of [initEvent, trackEvent]) expect(event?.objectId).toMatch(/^0x[0-9a-f]+$/);
         expect([trackEvent?.argsIn, trackEvent?.returnValue]).toEqual([
           [

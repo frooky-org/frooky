@@ -920,6 +920,22 @@ describe("ObjcHookManager", () => {
       expect(events[0].objectId).toBeDefined();
     });
 
+    it("writes an object without anything to show by its class and address, also with `objectId: true`", async () => {
+      const object = ObjC.classes.NSObject.alloc().init();
+      const address = String(object.handle);
+      try {
+        for (const objectId of [true, false]) {
+          const params = normalizeInputParams([["NSObject *", "value", { objectId }]]);
+          const events = await eventsOf(objcHook("-echo:", { params }), () => instance.echo_(object));
+          const shown = { type: "NSObject *", name: "value", value: `NSObject@${address}` };
+
+          expect(JSON.parse(events[0].toJsonText()).argsIn).toEqual([objectId ? { ...shown, objectId: address } : shown]);
+        }
+      } finally {
+        object.release();
+      }
+    });
+
     it("records a class method without objectId", async () => {
       const events = await eventsOf(objcHook("+version"), () => TestClass.version());
 

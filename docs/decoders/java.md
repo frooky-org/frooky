@@ -86,7 +86,7 @@ class Headers : LinkedHashMap<String, String>(), Iterable<Map.Entry<String, Stri
 }
 ```
 
-**frooky doesn't run such code on its own,** as it could change what the app does. So you only see the text of the object, or its [fields](#objects-and-fields) if it has no `toString()`:
+**frooky doesn't run such code on its own,** as it could change what the app does. So you only see its `toString()`, like that of [any other object](#objects-and-fields):
 
 ```json
 { "type": "org.owasp.mastestapp.Headers", "value": "{Accept=application/json}" }
@@ -100,15 +100,25 @@ See [`01_java_types.yaml`](../examples/android/java/03_decoders/01_java_types.ya
 
 ## Objects and Fields
 
-An object without a known type is decoded by its `toString()`. If its class only has the one of `java.lang.Object`, you see its fields:
+An object without a known type is decoded by its `toString()`, also by an inherited one. If its class only has the one of `java.lang.Object`, you see its class and its id:
 
-| Object                                                                | In the event                                                |
-| --------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `java.io.File`, which has a `toString()`                              | `"/data/x"`                                                 |
-| A `data class` of Kotlin, which gets a `toString()` from the compiler | `"User(name=alice, isAdmin=true)"`                          |
-| Any other class of the app                                            | `{ "token": "eyJhbGciOi...", "user": { "name": "alice" } }` |
+| Object                                                                | In the event                       |
+| --------------------------------------------------------------------- | ---------------------------------- |
+| `java.io.File`, which has a `toString()`                              | `"/data/x"`                        |
+| A `data class` of Kotlin, which gets a `toString()` from the compiler | `"User(name=alice, isAdmin=true)"` |
+| Any other class of the app                                            | `"com.example.Session@75da55a"`    |
 
-- **All fields with a value** are shown, also private and inherited ones, but no static ones. In an app minified with R8, they have names such as `a`: give them a name with `fields: [[a, token]]`.
-- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if there is nothing to show, e.g. for a `WebView` or a `Handler`, you see the class and the [`objectId`](../output.md#objectid), e.g. `com.example.Session@75da55a`.
-- **[`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode)** shows the fields also if there is a `toString()`, e.g. one that hides a password as `***`. The object itself then has no such limits, but the objects in it still do.
+The id is the [`objectId`](../output.md#objectid) of the events about this object.
+
+**To see what an object holds, ask for its fields** with [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), or name the ones that matter:
+
+```yaml
+types:
+  com.example.Session: { decoder: fields } # { "token": "eyJhbGciOi...", "user": "com.example.User@1f2e3d4" }
+  com.example.User: { decoder: { fields: [name] } } # also the `user` of the Session: { "name": "alice" }
+```
+
+- **All fields** are shown, also private and inherited ones, but no static ones. In an app minified with R8, they have names such as `a`: give them a name with `fields: [[a, token]]`.
+- **An object in a field** is decoded like any other, so its class needs an entry in `types` too.
+- **It also helps if a `toString()` hides something,** e.g. a password as `***`.
 - **`"[not unpacked yet]"`** stands for a value of a received `Bundle` that the app hasn't read yet, and **`"[not read yet]"`** for the rows of a cursor before the app reads the first one. frooky [doesn't read them itself](../under-the-hood/java.md#decoding-without-side-effects), as this could change what the app does.

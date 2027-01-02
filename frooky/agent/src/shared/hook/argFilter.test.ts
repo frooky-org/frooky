@@ -174,7 +174,7 @@ describe("compileArgFilter()", () => {
   });
 
   it("matches an object that has an objectId by its value, and not by the id", () => {
-    const app = { session: new ObjectId({ user: "alice" }, "75da55a"), token: new ObjectId("tok_secret", "1f2e3d4", true) };
+    const app = { session: new ObjectId({ user: "alice" }, "75da55a"), token: new ObjectId("tok_secret", "1f2e3d4") };
 
     expect(matches({ fields: { session: { fields: { user: { equals: "alice" } } } } }, app)).toBe(true);
     expect(matches({ fields: { token: { startsWith: "tok_" } } }, app)).toBe(true);

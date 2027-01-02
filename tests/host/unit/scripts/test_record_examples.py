@@ -20,7 +20,7 @@ IPHONE = Device(id="iphone", platform="ios", kind="device", frida_mode="gadget")
 EVENT = {
     "javaClass": "org.example.MastgTest",
     "method": "receiveInt",
-    "argsIn": [{"type": "int", "name": "count", "value": 42}, {"type": "java.lang.String", "name": "text", "value": "Welcome..."}],
+    "argsIn": [{"type": "int", "name": "count", "value": 42}, {"type": "java.lang.String", "name": "text", "value": "Welcome..."}, {"type": "java.lang.Object", "value": "org.example.Session@75da55a"}],
     "returnValue": {"type": "double", "value": 1e308},
     "objectId": "75da55a",
 }
@@ -39,6 +39,7 @@ def missing(comment: str, *events: dict, log: str = "", name: str = "example.yam
         'receiveInt: "Welcome..." (none for "theme"), not "button_click"',
         'receiveInt: count 42 (without the decoder: "0x2a")',
         'receiveInt: objectId "8dd038b", another one in every run',
+        'receiveInt: returnValue "org.example.Session@8dd038b"',
         "receiveInt: 3 events, the first 5 of 12 bytes",
         "receiveLong: none, it returns 7",
         "receiveInt: {type: int, value: <n>}, {type: the same}, {type: up to 4 frames}",
@@ -65,6 +66,7 @@ def test_a_comment_that_fits_the_events(comment):
         ("receiveInt: 43", ["receiveInt 43"]),
         ("receiveInt: true (the default)", ["receiveInt true"]),
         ("receiveInt: none, it returns 7", ["receiveInt: none (1 events)"]),
+        ('receiveInt: returnValue "org.example.Other@8dd038b"', ['"org.example.Other@8dd038b"']),
         ("receiveInt: no event", ["receiveInt: none (1 events)"]),
         ('receiveInt: "Wel\n        come"', ['"Wel\n        come"']),
     ],
@@ -174,8 +176,8 @@ def call(**record):
 
 
 def test_what_differs_in_every_run_is_no_change():
-    before = call(address="0x7dd4cff74d50", objectId="a", argsIn=[{"name": "fd", "value": 80}, {"value": "/proc/12/maps"}], returnValue={"fd": 3, "path": "socket:[17]"}, stackTrace=["main+0x4 (app:0x5002e5ec)"])
-    now = call(id="2", address="0x7dd4cff74d51", objectId="b", argsIn=[{"name": "fd", "value": 90}, {"value": "/proc/13/maps"}], returnValue={"fd": 4, "path": "socket:[18]"}, stackTrace=["main+0x4 (app:0x5002dc2c)"])
+    before = call(address="0x7dd4cff74d50", objectId="a", argsIn=[{"name": "fd", "value": 80}, {"value": "/proc/12/maps"}, {"value": "a.Session@75da55a"}], returnValue={"fd": 3, "path": "socket:[17]"}, stackTrace=["main+0x4 (app:0x5002e5ec)"])
+    now = call(id="2", address="0x7dd4cff74d51", objectId="b", argsIn=[{"name": "fd", "value": 90}, {"value": "/proc/13/maps"}, {"value": "a.Session@8dd038b"}], returnValue={"fd": 4, "path": "socket:[18]"}, stackTrace=["main+0x4 (app:0x5002dc2c)"])
     assert changes(fields(before), fields(now), set()) == []
 
 

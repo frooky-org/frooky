@@ -30,5 +30,5 @@ hookCollections:
 # Expected events (the ids and addresses differ in every run):
 #   AssetManager.list:      objectId "18f0e94", argsIn [{type: java.lang.String, value: ""}]
 #   AAssetManager_fromJava: argsIn [{type: JNIEnv *, name: env, value: "0x7a1dff063110"},
-#                           {type: jobject, name: assetManager, value: "android.content.res.AssetManager", objectId: "18f0e94"}],
+#                           {type: jobject, name: assetManager, value: "android.content.res.AssetManager@18f0e94", objectId: "18f0e94"}],
 #                           the object of the Java event

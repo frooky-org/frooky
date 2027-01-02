@@ -40,9 +40,11 @@ hookCollections:
       # the Cipher, Signature or Mac a biometric prompt unlocks
       # Docs: https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt.CryptoObject
       - receiveCryptoObject
-      # the same of AndroidX Biometric, whose classes are part of the app: by its fields
+      # the same of AndroidX Biometric, whose classes are part of the app, so that the hook file names the field
       # Docs: https://developer.android.com/reference/androidx/biometric/BiometricPrompt.CryptoObject
-      - receiveAndroidXCryptoObject
+      - method: receiveAndroidXCryptoObject
+        params:
+          - [androidx.biometric.BiometricPrompt.CryptoObject, crypto, { decoder: { fields: [[mCipher, cipher]] } }]
 
 # Expected values (argsIn[0].value):
 #   receiveKey:           {type: javax.crypto.spec.SecretKeySpec, value: {algorithm: "AES", encoded: "0x000102030405060708090a0b0c0d0e0f", format: "RAW"}}
@@ -58,4 +60,4 @@ hookCollections:
 #                          publicKey: {type: ..., value: {algorithm: "RSA", format: "X.509", encoded: "0x3082..."}}, subjectAlternativeNames: null, sha256: "<fingerprint>"}}
 #   receiveAppSignature:  {certificate: <the same fields as receiveCertificate, it is the same certificate>}
 #   receiveCryptoObject:  {crypto: {type: javax.crypto.Cipher, value: <the Cipher as above>}}
-#   receiveAndroidXCryptoObject: {mCipher: <the Cipher as above>, mOperationHandle: 0}
+#   receiveAndroidXCryptoObject: {cipher: <the Cipher as above>}

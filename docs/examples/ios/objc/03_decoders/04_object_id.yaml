@@ -35,7 +35,7 @@ hookCollections:
 
 # Expected events (the ids differ in every run):
 #   -addObserver:selector:name:object: objectId "0x107563120" (the notification center),
-#                                      argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: {logins: 0}}, objectId: "0x10c199e60"},
+#                                      argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: "MASTestApp.MastgSession@0x10c199e60"}, objectId: "0x10c199e60"},
 #                                      {type: SEL, name: selector, value: "didLogIn:"},
 #                                      {type: NSString *, name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
 #   -didLogIn:                         objectId "0x10c199e60", the observer,

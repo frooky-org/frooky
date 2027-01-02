@@ -119,11 +119,12 @@ export const slicedPointerDecoder = (type: string): string => (BYTE_TYPES.has(PO
 // Every instance of a class is an object of Objective-C too, whose `-description` gives the text that the class has in Swift.
 function instanceRule(type: string): TypeRule<unknown> {
   const metadata = metadataOfType(type);
+  const reference = (value: unknown) => `${classOfInstance(value)}@${String(addressOfInstance(value))}`;
   return {
-    decoder: metadata?.kind === MetadataKind.Class && hasOwnDescription(metadata.handle) ? "string" : "fields",
+    decoder: metadata?.kind === MetadataKind.Class && hasOwnDescription(metadata.handle) ? "string" : "reference",
     text: (value, limit) => description(addressOfInstance(value), limit),
-    reference: (value) => `${classOfInstance(value)}@${String(addressOfInstance(value))}`,
-    identity: (value) => new ObjectId(classOfInstance(value), String(addressOfInstance(value))),
+    reference,
+    identity: (value) => new ObjectId(reference(value), String(addressOfInstance(value))),
   };
 }
 

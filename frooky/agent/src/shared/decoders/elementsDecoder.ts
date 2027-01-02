@@ -53,7 +53,7 @@ export class MapDecoder extends BaseDecoder {
   constructor(context: DecoderContext<any>, elementSettings?: OwnSettings) {
     super(context);
     this.elements = new InnerValues(context, elementSettings);
-    this.keySettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: context.settings.maxDepth, objectLevelsLeft: 0 };
+    this.keySettings = { ...DEFAULT_BASE_DECODER_SETTINGS, maxDepth: context.settings.maxDepth };
     this.keys = new InnerValues({ ...context, settings: this.keySettings, resolver: context.resolver.withoutHookFile() });
   }
 
@@ -77,8 +77,8 @@ export class MapDecoder extends BaseDecoder {
   private textOfKey(key: unknown, declared: string | undefined): string {
     if (typeof key === "string") return countText(key);
     const decoded = this.keys.decode(key, declared);
-    const { value, objectId } = decoded instanceof TypedValue ? decoded : { value: decoded, objectId: undefined };
-    if (objectId === undefined && value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);
+    const value = decoded instanceof TypedValue ? decoded.value : decoded;
+    if (value !== MAX_DEPTH_MARKER && (typeof value !== "object" || value === null)) return String(value);
     const { resolver } = this.context;
     const type = resolver.runtimeType(declared)?.(key) ?? declared!;
     const converter = resolver.converterOf(type, {});

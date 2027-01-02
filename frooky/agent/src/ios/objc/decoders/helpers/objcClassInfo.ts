@@ -185,5 +185,5 @@ export function identity(object: NativePointer): ObjectId {
   if (isTaggedPointer(object)) throw new Error("its value is in the pointer itself, so it has no address");
   if (!hasClass(object)) throw new Error("it is no object");
   const info = classInfo(object);
-  return new ObjectId(info ? shownName(info) : nameOfClass(object), String(object));
+  return new ObjectId(`${info ? shownName(info) : nameOfClass(object)}@${String(object)}`, String(object));
 }

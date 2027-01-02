@@ -28,17 +28,10 @@ export class FieldsDecoder extends BaseDecoder {
     const options = context.options as MembersOptions | undefined;
     this.innerSettings = innerLimits(settings);
     // Most of the empty fields only say that the class has them.
-    this.withoutNull = origin !== "hookFile" && this.leavesOutNull();
-    this.canBeEmpty = origin === "hookFile" || (origin === "registry" && options !== undefined);
-    if (origin !== "rules") {
-      this.members = this.chosenMembers(options ?? ALL);
-      return;
-    }
-    const levels = this.levelsLeft();
-    if (levels === undefined) return;
-    if (levels === Infinity) [this.withoutNull, this.canBeEmpty] = [false, true];
-    else this.innerSettings = { ...this.innerSettings, objectLevelsLeft: levels - 1 };
-    this.members = this.chosenMembers(ALL);
+    this.withoutNull = origin === "registry" && this.leavesOutNull();
+    this.canBeEmpty = origin !== "registry" || options !== undefined;
+    if (origin === "rules" && context.converter.fields().length === 0) return;
+    this.members = this.chosenMembers(options ?? ALL);
   }
 
   override fits(): boolean {
@@ -51,19 +44,6 @@ export class FieldsDecoder extends BaseDecoder {
 
   protected leavesOutNull(): boolean {
     return true;
-  }
-
-  // How many levels of objects the rules decode by their fields, or undefined if not this one.
-  private levelsLeft(): number | undefined {
-    const { settings, resolver, converter } = this.context;
-    const limits = resolver.objectLimits(this.type);
-    // A struct in an object isn't a level of its own.
-    const levels = limits.levels === Infinity ? Infinity : (settings.objectLevelsLeft ?? limits.levels);
-    if (levels <= 0 && converter.can("reference")) return undefined;
-    const fields = converter.fields();
-    // An object with many fields, e.g. a view, is one that the app works with, not data.
-    const hasMany = fields.filter(({ isUndecodable }) => !isUndecodable).length > limits.fields;
-    return fields.length === 0 || hasMany ? undefined : levels;
   }
 
   // The first choice that names a member wins, so `[[getIV, { settings }], "get*"]` gives one method other settings.

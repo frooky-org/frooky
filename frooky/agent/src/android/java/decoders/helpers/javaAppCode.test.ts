@@ -2,6 +2,7 @@ import Java from "frida-java-bridge";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../../shared/frookySettings";
 import { hasOwnText, runsAppCode, typeNames } from "./javaAppCode";
+import { javaIdentityHashCode } from "./javaValues";
 import { JavaDecoderResolver } from "../framework/javaDecoderResolver";
 
 function valueOf(type: string, value: unknown, settings: Partial<DecoderSettings> = {}): any {
@@ -118,7 +119,7 @@ describe("decoding an object of the app", () => {
       ];
       calls.length = 0;
 
-      for (const settings of [{}, { decoder: "objectId" }, { decoder: "fields" }] as const) {
+      for (const settings of [{}, { decoder: "reference" }, { decoder: "fields" }] as const) {
         for (const object of [value, ...holders]) valueOf("java.lang.Object", object, settings);
       }
 
@@ -156,16 +157,13 @@ describe("decoding an object of the app", () => {
     expect(calls).toEqual([]);
   });
 
-  it("shows the fields of an object whose toString() fails", () => {
-    // Its entrySet() returns null.
-    expect(valueOf("java.util.Map", spy("Entries")).value).toEqual({ id: 0 });
-  });
-
-  it("shows the fields of a class without one", () => {
+  it("shows the class and id of an object without a toString(), or whose toString() fails", () => {
     const key = spy("SecretKey");
-    key.alias.value = "main";
+    // Its entrySet() returns null.
+    const entries = spy("Entries");
 
-    expect(valueOf("java.security.Key", key).value).toEqual({ alias: "main" });
+    expect(valueOf("java.security.Key", key).value).toBe(`frooky.test.SecretKey@${javaIdentityHashCode(key)}`);
+    expect(valueOf("java.util.Map", entries).value).toBe(`frooky.test.Entries@${javaIdentityHashCode(entries)}`);
   });
 
   it("calls no method of a Proxy, also if Android's class loader has it", () => {
@@ -173,7 +171,7 @@ describe("decoding an object of the app", () => {
     const proxy = Java.use("java.lang.reflect.Proxy").newProxyInstance(null, interfaces, spy("Handler"));
     calls.length = 0;
 
-    expect(Object.keys(valueOf("java.lang.Object", proxy).value)).toEqual(["h"]);
+    expect(valueOf("java.lang.Object", proxy).value).toBe(`${proxy.$className}@${javaIdentityHashCode(proxy)}`);
     expect(calls).toEqual([]);
   });
 

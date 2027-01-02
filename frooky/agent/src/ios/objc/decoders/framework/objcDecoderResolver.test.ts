@@ -123,7 +123,6 @@ describe("ObjcDecoderResolver", () => {
         expect(decode("sqlite3 *", address)).toBe(address.toString());
         expect(decode("id", address)).toEqual({ type: "void *", value: address.toString() });
         expect(decode("NSData *", address, { decoder: "hex" })).toBe(address.toString());
-        expect(decode("id", address, { decoder: "objectId" })).toEqual({ type: "void *", value: address.toString() });
       }
     });
 
@@ -556,13 +555,25 @@ describe("ObjcDecoderResolver", () => {
       return object;
     }
 
-    it("are shown by their fields, also by those of the fields", () => {
-      expect(decode("FrookyTestSession *", session())).toEqual({
-        ...{ _token: "eyJ", _userId: 42, _isAdmin: true, _user: { _name: "alice" } },
+    it("are shown by their class and address", () => {
+      const object = session();
+      const value = `FrookyTestSession@${String(object.handle)}`;
+
+      expect(decode("FrookyTestSession *", object)).toBe(value);
+      expect(decode("id", object)).toEqual({ type: "FrookyTestSession", value });
+      expect(decode("NSArray *", nsArray(object))).toEqual([{ type: "FrookyTestSession", value }]);
+    });
+
+    it("are shown by all fields with decoder: fields, in `types` also those in a field", () => {
+      const types: InputTypes = { FrookyTestSession: { decoder: "fields" }, FrookyTestUser: { decoder: { fields: ["_name"] } } };
+
+      expect(decode("FrookyTestSession *", session(), { types })).toEqual({
+        ...{ _token: "eyJ", _userId: 42, _isAdmin: true, _user: { _name: "alice" }, _delegate: null },
         ...{ _any: { type: "NSNumber", value: 7 }, _range: { location: 1, length: 2 }, _point: { x: 3, y: 4 }, _suite: "suite" },
         ...{ _vector: "[type not found, not decoded]", _union: "[union Value not decoded]", _secret: "[struct basic_string<char> not decoded]" },
       });
-      expect(decode("id", session())).toMatchObject({ type: "FrookyTestSession", value: { _token: "eyJ" } });
+      const { _user } = decode("FrookyTestSession *", session(), { decoder: "fields" }) as Record<string, unknown>;
+      expect(_user).toMatch(/^FrookyTestUser@0x[0-9a-f]+$/);
     });
 
     it("are shown by the fields that the hook file names, and by their description with decoder: string", () => {
@@ -574,19 +585,6 @@ describe("ObjcDecoderResolver", () => {
         value: { _userId: 42 },
       });
       expect(decode("id", object, { decoder: "string" })).toMatch(/^<FrookyTestSession: 0x[0-9a-f]+>$/);
-      expect(decode("NSArray *", nsArray(object))).toMatchObject([{ type: "FrookyTestSession", value: { _userId: 42 } }]);
-    });
-
-    it("are shown by up to 50 fields, without counting those that can't be decoded", () => {
-      const fieldsOf = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`_${i}`, "q"]));
-      const [allowed, tooMany] = [50, 51].map((count) =>
-        classWithFields(`FrookyTestFields${count}`, ObjC.classes.NSObject, { ...fieldsOf(count), _union: "(Value=iq)" })
-          .alloc()
-          .init(),
-      );
-
-      expect(Object.keys(decode("id", allowed).value)).toHaveLength(51);
-      expect(decode("id", tooMany).value).toMatch(/^FrookyTestFields51@0x/);
     });
 
     it("are shown with both fields if a subclass has one of the same name, and the class of the hidden one", () => {
@@ -596,19 +594,9 @@ describe("ObjcDecoderResolver", () => {
       object.handle.add(offsetOf(Base, "_a")).writeS64(1).add(8).writeS64(2);
       fieldOf(object, "_a").writeS64(3);
 
-      expect(decode("FrookyTestSub *", object)).toEqual({ _a: 3, "FrookyTestBase._a": 1, _b: 2 });
+      expect(decode("FrookyTestSub *", object, { decoder: "fields" })).toEqual({ _a: 3, "FrookyTestBase._a": 1, _b: 2 });
       expect(decode("FrookyTestSub *", object, { decoder: { fields: "_a" } })).toEqual({ _a: 3, "FrookyTestBase._a": 1 });
       expect(decode("FrookyTestSub *", object, { decoder: { fields: [["FrookyTestBase._a", "a"]] } })).toEqual({ a: 1 });
-    });
-
-    it("are shown by their class and id after two levels, or without fields", () => {
-      const [first, second, third] = [1, 2, 3].map(() => User().alloc().init());
-      fieldOf(first, "_next").writePointer(second.handle);
-      fieldOf(second, "_next").writePointer(third.handle);
-      const id = String(third.handle);
-
-      expect(decode("FrookyTestUser *", first)).toEqual({ _next: { _next: `FrookyTestUser@${id}` } });
-      expect(decode("NSObject *", ObjC.classes.NSObject.alloc().init())).toMatch(/^NSObject@0x[0-9a-f]+$/);
     });
 
     it("show the address of a field whose object is no longer one", () => {
@@ -616,7 +604,7 @@ describe("ObjcDecoderResolver", () => {
       const noObject = Memory.alloc(16);
       fieldOf(object, "_next").writePointer(noObject);
 
-      expect(decode("FrookyTestUser *", object)).toEqual({ _next: noObject.toString() });
+      expect(decode("FrookyTestUser *", object, { decoder: { fields: ["_next"] } })).toEqual({ _next: noObject.toString() });
     });
 
     it("are shown by the description if a subclass has one", () => {
@@ -954,7 +942,7 @@ describe("ObjcDecoderResolver", () => {
       observed.addObserver_forKeyPath_options_context_(observer, key, 0, NULL);
       try {
         expect(observed.$className).toBe("NSKVONotifying_NSObject");
-        expect(String(decode("id", observed, { decoder: "objectId" }))).not.toContain("NSKVONotifying");
+        expect(String(decode("id", observed, { decoder: "reference" }))).not.toContain("NSKVONotifying");
       } finally {
         observed.removeObserver_forKeyPath_(observer, key);
       }
@@ -1148,24 +1136,6 @@ describe("ObjcDecoderResolver", () => {
       expect(decode("NSData *", NULL, { decoder: "string" })).toBeNull();
     });
 
-    it("objectId decodes an object as its class, with its address as objectId", () => {
-      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
-      const request = ObjC.classes.NSMutableURLRequest.alloc().init();
-      const decoded = (type: string, object: ObjC.Object) => decoderFor(type, { decoder: "objectId" }).decode(object.handle);
-
-      expect(decoded("NSDictionary *", dictionary)).toEqual({
-        type: "NSDictionary *",
-        value: "NSDictionary",
-        objectId: String(dictionary.handle),
-      });
-      expect(decoded("id", request)).toEqual({ type: "id", value: "NSMutableURLRequest", objectId: String(request.handle) });
-      expect(decoded("id", ObjC.classes.NSString)).toEqual({
-        type: "id",
-        value: "NSString",
-        objectId: String(ObjC.classes.NSString.handle),
-      });
-    });
-
     it("adds the address of an object as its objectId, whatever its decoder shows", () => {
       const data = nsData([0x66, 0x72, 0x6f, 0x6f, 0x6b, 0x79]);
       const objectId = String(data.handle);
@@ -1178,18 +1148,6 @@ describe("ObjcDecoderResolver", () => {
       expect(warnings()).toEqual([
         "NSString * has no 'objectId': Error: its value is in the pointer itself, so it has no address",
         "int has no 'objectId': it is no object",
-      ]);
-    });
-
-    it("objectId decodes a value that is held in the pointer itself as without a decoder, with a warning, and nil as null", () => {
-      const decoded = (type: string, value: NativePointer) => decoderFor(type, { decoder: "objectId" }).decode(value);
-
-      expect(decoded("NSString *", nsString("tagged").handle)).toEqual({ type: "NSString *", value: "tagged" });
-      expect(decoded("id", nsNumber(42).handle)).toEqual({ type: "id", value: { type: "NSNumber", value: 42 } });
-      expect(decoded("id", NULL)).toEqual({ type: "id", value: null });
-      expect(warnings()).toEqual([
-        "Decoder 'objectId' failed on NSString *: Error: its value is in the pointer itself, so it has no address",
-        "Decoder 'objectId' failed on NSNumber in id: Error: its value is in the pointer itself, so it has no address",
       ]);
     });
 

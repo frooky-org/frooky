@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (iOS, Objective-C): Fields of an Object"
   description: |
-    An object without a `-description` is shown by its fields, here an object of a Swift class of the app that gets a
-    notification. `decoder: { fields: [...] }` shows only the fields that it names.
+    An object without a `-description` is shown by its class and address, here an object of a Swift class of the app
+    that gets a notification. `decoder: fields` shows all of its fields, and `decoder: { fields: [...] }` only the named ones.
   version: 1
   author: frooky dev
   platform: iOS
@@ -20,7 +20,7 @@ hookCollections:
       # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/addobserver(_:selector:name:object:)
       - method: "-addObserver:selector:name:object:"
         params:
-          - [id, observer]
+          - [id, observer, { decoder: fields }]
           - [SEL, selector]
           - [NSString *, name]
           - [id, object]
@@ -30,7 +30,7 @@ hookCollections:
           - [id, observer, { decoder: { fields: [[logins, numberOfLogins]] } }]
 
 # Expected events:
-#   -addObserver:selector:name:object: argsIn [{type: id, name: observer, value: {type: MASTestApp.MastgSession, value: {logins: 0}}},
+#   -addObserver:selector:name:object: argsIn [{type: id, name: observer, value: {logins: 0}},
 #                                      {type: SEL, name: selector, value: "didLogIn:"},
 #                                      {type: NSString *, name: name, value: "MastgSessionDidLogIn"}, {type: id, name: object, value: null}]
 #   -removeObserver:                   argsIn [{type: id, name: observer, value: {numberOfLogins: 1}}]

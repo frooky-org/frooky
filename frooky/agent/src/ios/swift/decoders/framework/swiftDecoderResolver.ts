@@ -1,6 +1,6 @@
 import ObjC from "frida-objc-bridge";
 import { MetadataKind } from "frida-swift-bridge/abi";
-import { BaseDecoderResolver, OBJECT_LIMITS } from "../../../../shared/decoders/framework/baseDecoderResolver";
+import { BaseDecoderResolver } from "../../../../shared/decoders/framework/baseDecoderResolver";
 import { decoderParts } from "../../../../shared/decoders/framework/decoderChoice";
 import type { Decodable } from "../../../../shared/decoders/framework/decodable";
 import type { DecodedValue } from "../../../../shared/decoders/framework/decodedValue";
@@ -95,11 +95,6 @@ export class SwiftDecoderResolver extends BaseDecoderResolver<SwiftHookValue> {
 
   private get objc(): ObjcDecoderResolver {
     return (this.objcResolver ??= new ObjcDecoderResolver(this.decodable));
-  }
-
-  // A struct is data.
-  override objectLimits(type: string): { fields: number; levels: number } {
-    return objcObjects.isType(type) || isClassType(baseTypeOf(type)) ? OBJECT_LIMITS : { fields: Infinity, levels: Infinity };
   }
 
   isNull(value: unknown): boolean {

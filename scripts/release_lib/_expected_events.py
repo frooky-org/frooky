@@ -34,7 +34,7 @@ NOT_AN_EVENT = re.compile(
     ),
     re.MULTILINE | re.IGNORECASE,
 )
-PLACEHOLDER = re.compile(r"<[^<>]*>|\.\.\.|\b0x(?:7[0-9a-f]{11}|[12][0-9a-f]{8})\b")
+PLACEHOLDER = re.compile(r"<[^<>]*>|\.\.\.|\b0x(?:7[0-9a-f]{11}|[12][0-9a-f]{8})\b|(?<=\w@)[0-9a-f]{1,8}$")
 # The name before the events of a method or function, e.g. `   write, read:  argsIn ...`.
 LABEL = re.compile(r"^ {3}[^\s{][^{\n]*?:(?=\s)", re.MULTILINE)
 # Also the name of a class: `receiveInt:`, `Secret.$init:`, `URL init(string:):`, `-receiveURL:`, `-canEvaluatePolicy:error::`.

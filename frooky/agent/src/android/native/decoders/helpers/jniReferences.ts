@@ -2,7 +2,7 @@ import { utf8EncodeLimited } from "../../../../shared/bytes";
 import { ObjectId } from "../../../../shared/decoders/framework/decodedValue";
 import type { TypeRule } from "../../../../shared/decoders/framework/decoderTypes";
 import { isSetBytes, setBytes, setNotSupported } from "../../../../shared/hook/setValue";
-import { toJavaTypeName } from "../../../../shared/input/inputJavaNames";
+import { logTypeName } from "../../../../shared/logTypeName";
 import type { NativeObjects } from "../../../../shared/native/decoders/framework/nativeRegistry";
 import { cutText, formatHashCode } from "../../../../shared/utils";
 import { isJavaReference, prepareReferences } from "../../../java/artReferences";
@@ -55,7 +55,8 @@ function ruleFor(type: string): ReturnType<NativeObjects["ruleFor"]> {
     identity: (value) => {
       if (isExceptionPending()) return address(value);
       checkReference(value);
-      return new ObjectId(toJavaTypeName(className.of(value)), formatHashCode(identityHashCode(value)));
+      const id = formatHashCode(identityHashCode(value));
+      return new ObjectId(`${logTypeName(className.of(value))}@${id}`, id);
     },
   };
 }

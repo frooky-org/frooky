@@ -282,11 +282,11 @@ Examples: [Java](../examples/android/java/03_decoders/08_fields_and_call.yaml), 
 
 Decodes each element of a list, a set or an array, and the entries of a map. frooky does this without a decoder for most values, so `elements` is only for those that it decodes in another way:
 
-| Value                                                                        | Without `elements`                                                                                                      |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| A collection of the app, see the next table                                  | By its [`toString()`](./java.md#objects-and-fields) or [`-description`](./objc.md#objects-and-fields), or by its fields |
-| A `char[]` or a `java.nio.file.Path`                                         | As text                                                                                                                 |
-| An `unsigned char *` with the `length` of a `slice`, or a `[UInt8]` of Swift | As text or hex                                                                                                          |
+| Value                                                                        | Without `elements`                                                                                    |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| A collection of the app, see the next table                                  | By its [`toString()`](./java.md#objects-and-fields) or [`-description`](./objc.md#objects-and-fields) |
+| A `char[]` or a `java.nio.file.Path`                                         | As text                                                                                               |
+| An `unsigned char *` with the `length` of a `slice`, or a `[UInt8]` of Swift | As text or hex                                                                                        |
 
 For a collection, it matters whose code returns its elements. Without `elements`, frooky only decodes them if that runs no code of the app. For example in Java:
 

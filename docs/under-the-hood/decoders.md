@@ -53,13 +53,13 @@ To see how frooky decodes a type, look for it or a type that it extends in the r
 
 The terms on this page:
 
-| Term                 | Meaning                                                                                               | Examples                                                                                                                                                                     |
-| -------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Known type**       | A type in a registry, with its decoder and settings, or with a decoder class that names it in `types` | `KeySpec`, `Map`, `Cipher`, `WebSettings`                                                                                                                                    |
-| **Rule**             | The same for all other types, by what they are                                                        | A primitive, an array, any other object                                                                                                                                      |
-| **Named decoder**    | A decoder that a hook file can choose. Known types and rules use them too                             | `string`, `hex`, `sha256`, `fields`, `call`, see the [full list](../decoders/named-decoders.md)                                                                              |
-| **Internal decoder** | A decoder that only known types and rules can choose                                                  | For many types: `primitive`, `bytes`, `reference`, `objectId`, `field`. For one kind of value: `WebSettingsDecoder`, `ByteBufferDecoder`, `CursorDecoder`, `EnumCaseDecoder` |
-| **Value converter**  | Reads the raw value for a decoder                                                                     | `toText()`, `toBytes()`, `toList()`                                                                                                                                          |
+| Term                 | Meaning                                                                                               | Examples                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Known type**       | A type in a registry, with its decoder and settings, or with a decoder class that names it in `types` | `KeySpec`, `Map`, `Cipher`, `WebSettings`                                                                                                                        |
+| **Rule**             | The same for all other types, by what they are                                                        | A primitive, an array, any other object                                                                                                                          |
+| **Named decoder**    | A decoder that a hook file can choose. Known types and rules use them too                             | `string`, `hex`, `sha256`, `fields`, `call`, see the [full list](../decoders/named-decoders.md)                                                                  |
+| **Internal decoder** | A decoder that only known types and rules can choose                                                  | For many types: `primitive`, `bytes`, `reference`, `field`. For one kind of value: `WebSettingsDecoder`, `ByteBufferDecoder`, `CursorDecoder`, `EnumCaseDecoder` |
+| **Value converter**  | Reads the raw value for a decoder                                                                     | `toText()`, `toBytes()`, `toList()`                                                                                                                              |
 
 ## The Architecture
 
@@ -266,11 +266,11 @@ constructor(context: DecoderContext<any>) {
 
 ### If a Value Can't Be Decoded
 
-| `decode()`          | Then                                                                                                                   |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Returns a value     | The event shows it                                                                                                     |
-| Returns `undefined` | The [next level](../decoders/README.md#how-frooky-chooses-a-decoder) decodes the value, e.g. by its text or its fields |
-| Throws              | The same, and frooky logs a warning once. Throw for a value that can't be read, instead of returning a guess           |
+| `decode()`          | Then                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Returns a value     | The event shows it                                                                                           |
+| Returns `undefined` | The [next level](../decoders/README.md#how-frooky-chooses-a-decoder) decodes the value, e.g. by its text     |
+| Throws              | The same, and frooky logs a warning once. Throw for a value that can't be read, instead of returning a guess |
 
 The name of a field or method that doesn't exist also throws, and the warning lists the ones that do.
 

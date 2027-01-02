@@ -8,7 +8,6 @@ import { logTypeName } from "../../../../shared/logTypeName";
 import type { JavaClassConstants } from "../../../../shared/frookySettings";
 import type { SettingsOrigin, TypeRule, ValueSettings } from "../../../../shared/decoders/framework/decoderTypes";
 import { isPrimitiveTypeName, toJavaTypeName, withoutPackage } from "../../../../shared/input/inputJavaNames";
-import { cached } from "../../../../shared/cache";
 import { exactInteger } from "../../../../shared/utils";
 import { arrayReference, borrowAs } from "../../javaBridgeWorkarounds";
 import { inLocalFrame, isInstanceOf, isSameObject, JAVA_OBJECT, RuntimeClassName } from "../../jni";
@@ -31,14 +30,6 @@ export class JavaDecoderResolver extends BaseDecoderResolver<any> {
 
   constructor(override readonly decodable: JavaDecodable) {
     super(decodable);
-  }
-
-  // Tells whether an object is decoded by its members, and not because the hook file says so. Undefined for a type without objects.
-  decodesMembersByDefault(): ((object: any) => boolean) | undefined {
-    const typeOf = this.runtimeType(this.decodable.type);
-    if (!typeOf) return undefined;
-    const decodesMembers = cached((type) => ["fields", "call"].includes(this.defaultDecoderOf(type) ?? ""));
-    return (object) => decodesMembers(typeOf(object));
   }
 
   protected copyWith(decodable: Decodable): JavaDecoderResolver {

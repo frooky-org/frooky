@@ -1,5 +1,5 @@
 import { cachedByObject } from "../../../cache";
-import { BaseDecoderResolver, OBJECT_LIMITS } from "../../../decoders/framework/baseDecoderResolver";
+import { BaseDecoderResolver } from "../../../decoders/framework/baseDecoderResolver";
 import type { ConstantSet, SystemConstants } from "../../../decoders/framework/constantNames";
 import type { Decodable } from "../../../decoders/framework/decodable";
 import type { CountIn } from "../../../decoders/framework/decoderChain";
@@ -116,11 +116,6 @@ export class NativeDecoderResolver extends BaseDecoderResolver<NativePointer> {
 
   converterOf(type: string, settings: ValueSettings, declared?: string): NativeValueConverter {
     return new NativeValueConverter(type, this.typeNames(type, declared), this.memory, settings);
-  }
-
-  // A struct only has the fields that are declared, so `maxDepth` is enough.
-  override objectLimits(type: string): { fields: number; levels: number } {
-    return this.types.shapeOf(type).kind === "object" ? OBJECT_LIMITS : { fields: Infinity, levels: Infinity };
   }
 
   override systemConstants(name: string): ConstantSet {

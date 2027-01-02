@@ -8,7 +8,6 @@ import { ListDecoder, MapDecoder, PointeeDecoder, ElementsDecoder } from "../ele
 import { FieldDecoder } from "../fieldDecoder";
 import { FieldsDecoder, CallDecoder } from "../fieldsDecoder";
 import { HexDecoder } from "../hexDecoder";
-import { ObjectIdDecoder } from "../objectIdDecoder";
 import { PrimitiveDecoder } from "../primitiveDecoder";
 import { ReferenceDecoder } from "../referenceDecoder";
 import { Sha256Decoder } from "../sha256Decoder";
@@ -27,7 +26,6 @@ export const SHARED_DECODERS: DecoderClasses = {
   FieldsDecoder,
   CallDecoder,
   HexDecoder,
-  ObjectIdDecoder,
   PrimitiveDecoder,
   ReferenceDecoder,
   Sha256Decoder,

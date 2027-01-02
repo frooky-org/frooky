@@ -3,6 +3,7 @@ import type { SliceCounts } from "../../../../shared/decoders/framework/decoderA
 import { sliceBounds } from "../../../../shared/decoders/framework/decoderArgs";
 import type { TypeRule } from "../../../../shared/decoders/framework/decoderTypes";
 import { isPrimitiveTypeName, PRIMITIVE_NAMES } from "../../../../shared/input/inputJavaNames";
+import { logTypeName } from "../../../../shared/logTypeName";
 import { cutText } from "../../../../shared/utils";
 import { arrayLength, JAVA_STRING, readByteArray, readPrimitiveArray, RuntimeClassName, visitArray } from "../../jni";
 import { hasOwnText } from "../helpers/javaAppCode";
@@ -16,9 +17,17 @@ export const isObject = (type: string) => !hasFixedType(type) && !(type in BOXED
 // `[I` holds int, `[[I` arrays of int and `[Ljava.lang.String;` java.lang.String.
 const elementTypeOf = (array: string) => PRIMITIVE_NAMES[array.slice(1)] ?? (array[1] === "[" ? array.slice(1) : array.slice(2, -1));
 
+const classOf = new RuntimeClassName();
+
+// As the toString() of java.lang.Object, which would call the hashCode() of the app. Like the types of the event, but already here, as it
+// can also be the key of a map.
+function identity(value: any): ObjectId {
+  const id = javaIdentityHashCode(value);
+  return new ObjectId(`${logTypeName(classOf.of(handleOf(value)))}@${id}`, id);
+}
+
 function arrayRule(type: string): TypeRule<any> {
   const element = elementTypeOf(type);
-  const identity = (value: any) => new ObjectId(type, javaIdentityHashCode(value), true);
   const elementType = hasFixedType(element) ? element : undefined;
   if (!isPrimitiveTypeName(element)) return { decoder: "elements", elementType, list: elementsOfType(element), identity };
   if (element === "byte") return { decoder: "bytes", bytes: (value, limit, slice) => readByteArray(handleOf(value), limit, slice), identity };
@@ -50,21 +59,16 @@ function elementsOfType(type: string): TypeRule<any>["list"] {
   };
 }
 
-const classOf = new RuntimeClassName();
-
-// Object.toString() would call the hashCode() of the app.
-const classAndId = (value: any) => `${classOf.of(handleOf(value))}@${javaIdentityHashCode(value)}`;
-
 // How a value is decoded and read whose type frooky doesn't know by name: a primitive as a number, an array by its elements, and an
-// object by the toString() of its class, if it has one, or by its fields.
+// object by the toString() of its class, if it has one, or by its class and id.
 export function ruleFor(type: string): TypeRule<any> {
   if (isPrimitive(type)) return { decoder: "primitive", ...numberReaders(type) };
   if (isArray(type)) return arrayRule(type);
   if (!isObject(type)) return {};
   return {
-    decoder: hasOwnText(type) ? "string" : "fields",
+    decoder: hasOwnText(type) ? "string" : "reference",
     text: toText,
-    reference: classAndId,
-    identity: (value) => new ObjectId(type, javaIdentityHashCode(value), true),
+    reference: (value) => identity(value).value,
+    identity,
   };
 }

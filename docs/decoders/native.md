@@ -73,7 +73,7 @@ frooky knows the basic types of C, many type names of POSIX, JNI and Apple, and 
 All type names are in [`androidNativeRegistry.ts`](../../frooky/agent/src/android/native/decoders/framework/androidNativeRegistry.ts) and [`iosNativeRegistry.ts`](../../frooky/agent/src/ios/native/decoders/framework/iosNativeRegistry.ts).
 
 - **On iOS,** every name like `CF...Ref` or `Sec...Ref` works. Declare another object of Core Foundation in `types`, e.g. `CGImageRef: CFTypeRef`, and an `NSString *` as a `CFStringRef`.
-- **Other objects** are shown by their address, e.g. a `jobject` or an `id`. [`objectId: true`](./settings.md#objectid-follow-an-object) shows their class.
+- **Other objects** are shown by their address, e.g. a `jobject` or an `id`. [`objectId: true`](./settings.md#objectid-follow-an-object) shows their class and id, e.g. `android.content.res.AssetManager@18f0e94`.
 - **A socket address** is sometimes only a `void *` in a header. Declare it as a `struct sockaddr *` anyway, and you see e.g. `"[::1]:443"` or the path of a Unix socket, see [`13_socket_addresses.yaml`](../examples/android/native/03_decoders/13_socket_addresses.yaml).
 
 ### Known Structs

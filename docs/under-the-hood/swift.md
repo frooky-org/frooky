@@ -232,7 +232,7 @@ Swift hooks share [the way to a decoder](./decoders.md) with all other hooks, an
 
 The metadata of this type has the fields of a struct or a class, also private ones, and the cases of an enum. So frooky can show types that it doesn't know. If a library or an app is built without this part of the metadata, the event only has an address.
 
-- **An object of a Swift class is an object of Objective-C too.** Its `-description` gives the `description` or `debugDescription` that the class has in Swift. If it has none, frooky shows the fields, see [Objects](./objc.md#objects).
+- **An object of a Swift class is an object of Objective-C too.** Its `-description` gives the `description` or `debugDescription` that the class has in Swift. If it has none, frooky shows the class and the address, see [Objects](./objc.md#objects).
 - **An object of Objective-C or Core Foundation,** e.g. a `SecKey`, is read as in an Objective-C hook.
 - **An address without an object:** asking the runtime for its class can end the app, so frooky first checks that there is an object. In a field that doesn't keep its object alive (`unowned(unsafe)`, `Unmanaged<T>`), it also checks that the object isn't freed.
 - **A guessed type:** the bridge gives some values without their type, e.g. only a number. frooky then guesses it to choose the decoder, and the event doesn't show it.

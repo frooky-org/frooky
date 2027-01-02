@@ -6,8 +6,10 @@ import { logger } from "../../../../shared/logger";
 import { coreFoundation } from "./coreFoundation";
 import { IOS_NATIVE_REGISTRY } from "../framework/iosNativeRegistry";
 
-const decodeWith = (type: string, value: NativePointer, decoder?: DecoderChoice) =>
-  new NativeDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder } }, IOS_NATIVE_REGISTRY).resolveDecoder().decode(value);
+const decodeWith = (type: string, value: NativePointer, decoder?: DecoderChoice, objectId = false) =>
+  new NativeDecoderResolver({ type, settings: { ...DEFAULT_BASE_DECODER_SETTINGS, decoder, objectId } }, IOS_NATIVE_REGISTRY)
+    .resolveDecoder()
+    .decode(value);
 const decode = (type: string, value: NativePointer) => decodeWith(type, value);
 
 const nsString = (text: string): ObjC.Object => ObjC.classes.NSString.stringWithUTF8String_(Memory.allocUtf8String(text));
@@ -85,13 +87,13 @@ describe("values of Core Foundation", () => {
     expect(decode("CFStringRef *", constant("kCFRunLoopDefaultMode")).value).toBe("kCFRunLoopDefaultMode");
   });
 
-  it("shows the address of what isn't an object, also with decoder: objectId", () => {
+  it("shows the address of what isn't an object, also with `objectId: true`", () => {
     const warnSpy = spyOn(logger, "warn");
     try {
       const noObject = Memory.alloc(64);
-      for (const decoder of [undefined, "objectId"] as const) {
-        expect(decodeWith("CFStringRef", noObject, decoder).value).toBe(noObject.toString());
-        expect(decodeWith("id", noObject, decoder).value).toBe(noObject.toString());
+      for (const objectId of [false, true]) {
+        expect(decodeWith("CFStringRef", noObject, undefined, objectId).value).toBe(noObject.toString());
+        expect(decodeWith("id", noObject, undefined, objectId).value).toBe(noObject.toString());
       }
     } finally {
       warnSpy.mockRestore();
@@ -102,28 +104,14 @@ describe("values of Core Foundation", () => {
     expect(decode("int", ptr(7)).value).toBe(7);
   });
 
-  describe("decoder: objectId", () => {
-    const identify = (type: string, value: NativePointer) => decodeWith(type, value, "objectId");
+  it("adds the address of the object as its objectId, to an id next to its class and to any other object next to its value", () => {
+    const array = ObjC.classes.NSArray.arrayWithObject_(nsString("a")).handle;
+    const objectId = String(array);
+    const value = [{ type: "NSString", value: "a" }];
 
-    it("decodes a Core Foundation value and an id as the class of the object, with its address as objectId", () => {
-      const dictionary = ObjC.classes.NSMutableDictionary.dictionary();
-      const objectId = String(dictionary.handle);
-
-      expect(identify("CFDictionaryRef", dictionary.handle)).toEqual({ type: "CFDictionaryRef", value: "NSDictionary", objectId });
-      expect(identify("CFTypeRef", dictionary.handle)).toEqual({ type: "CFTypeRef", value: "NSDictionary", objectId });
-      expect(identify("id", dictionary.handle)).toEqual({ type: "id", value: "NSDictionary", objectId });
-      expect(identify("CFDictionaryRef", NULL)).toEqual({ type: "CFDictionaryRef", value: null });
-    });
-
-    it("doesn't fit a pointer whose type names no object", () => {
-      const warnSpy = spyOn(logger, "warn");
-      try {
-        expect(identify("SSL *", ptr(0x1000)).value).toBe("0x1000");
-        expect(warnSpy.mock.calls.map(([message]) => message)).toEqual(["Decoder 'objectId' doesn't fit SSL *"]);
-      } finally {
-        warnSpy.mockRestore();
-      }
-    });
+    expect(decodeWith("id", array, undefined, true)).toEqual({ type: "id", value: `NSArray@${objectId}`, objectId });
+    expect(decodeWith("CFArrayRef", array, undefined, true)).toEqual({ type: "CFArrayRef", value, objectId });
+    expect(decodeWith("CFArrayRef", NULL, undefined, true)).toEqual({ type: "CFArrayRef", value: null });
   });
 
   it("takes no decoder that reads the memory at its address", () => {

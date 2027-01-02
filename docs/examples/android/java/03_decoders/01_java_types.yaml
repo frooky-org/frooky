@@ -1,8 +1,8 @@
 metadata:
   name: "Decoders (Android): Java Types"
   description: |
-    frooky shows a value by what it is at runtime: the elements of a list, the entries of a map, the text of a
-    StringBuilder, and the fields of an object of the app. No decoder is needed.
+    frooky shows a value by what it is at runtime: the elements of a list, the entries of a map, and the text of
+    any other object, e.g. a StringBuilder. No decoder is needed.
   version: 1
   author: frooky dev
   platform: Android
@@ -36,7 +36,7 @@ hookCollections:
       # text types other than String, e.g. StringBuilder
       - receiveCharSequence
       - receiveBigDecimal
-      # objects of the app by their fields, also the private ones
+      # an object without a toString() by its class and id. See 07_types.yaml for its fields
       - receiveSession
 
 # Expected values (argsIn[0].value):
@@ -56,5 +56,5 @@ hookCollections:
 #   receiveSet:                   {type: java.util.LinkedHashSet, value: [... "a", "b", "c"]}
 #   receiveMap:                   {type: java.util.Collections.SingletonMap, value: {key: {type: java.lang.String, value: "value"}}}
 #   receiveMapEntry:              {type: java.util.AbstractMap.SimpleImmutableEntry, value: {key: {type: java.lang.String, value: "token"}, value: {type: java.lang.String, value: "abc123"}}}
-#   receiveSession:               {createdAt: 0, token: "eyJhbGciOiJIUzI1NiJ9", user: {age: 42, isAdmin: true, name: "alice"}}
+#   receiveSession:               "org.owasp.mastestapp.Session@75da55a" (another id in every run)
 # A value whose runtime class differs from its declared type is wrapped in {type: <runtime class>, value: ...}.

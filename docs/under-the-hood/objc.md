@@ -286,10 +286,10 @@ For example, a [`UITextField`](../decoders/objc.md#text-fields) is decoded by it
 
 #### Show the Fields
 
-An object that only has the `-description` of `NSObject` is [shown by its fields](../decoders/objc.md#objects-and-fields), i.e. by its instance variables. The runtime has their types and offsets, so frooky reads them like the fields of a struct.
+With [`decoder: fields`](../decoders/objc.md#objects-and-fields), an object is shown by its instance variables. The runtime has their types and offsets, so frooky reads them like the fields of a struct.
 
 - **A field that is declared in Swift** has no type encoding. frooky takes its type from the metadata of the Swift class, and decodes it as in a [Swift hook](./swift.md#decoders).
-- **A Swift class that doesn't extend `NSObject`** always has a `-description`, but it can be only the name of the class. So frooky asks the Swift runtime whether the class has a text of its own, as a `CustomStringConvertible` or `CustomDebugStringConvertible`. If not, it shows the fields.
+- **A Swift class that doesn't extend `NSObject`** always has a `-description`, but it can be only the name of the class. So frooky asks the Swift runtime whether the class has a text of its own, as a `CustomStringConvertible` or `CustomDebugStringConvertible`. If not, it shows the class and the address.
 
 #### Call Methods
 

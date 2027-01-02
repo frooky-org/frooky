@@ -31,39 +31,19 @@ export type DecodedArgs = {
   out?: DecodedValue[];
 };
 
-// A value with the id of the object that it shows.
+// A value with the id of the object that it shows, if the hook file asks for it.
 export class ObjectId {
-  // Whether the value is the name of the class. The output of Java writes it like a type.
-  declare readonly namesClass?: true;
-
   constructor(
     readonly value: unknown,
     readonly objectId: string,
-    isClassName = false,
-  ) {
-    if (isClassName) markAsClassName(this);
-  }
-}
-
-// Not a field of the event, so neither JSON nor a copy of the value has it.
-function markAsClassName(value: object): void {
-  Object.defineProperty(value, "namesClass", { value: true });
-}
-
-export const namesClass = (value: object): boolean => (value as { namesClass?: boolean }).namesClass === true;
-
-function withId<T extends object>(target: T, id: ObjectId): T & { objectId: string } {
-  if (id.namesClass) markAsClassName(target);
-  return Object.assign(target, { objectId: id.objectId });
+  ) {}
 }
 
 // The id is always next to the value of the argument, also if that names its own type.
 export function decodedValueOf(type: string, name: string | undefined, shown: unknown): DecodedValue {
-  if (shown instanceof ObjectId) return withId({ type, name, value: shown.value }, shown);
+  if (shown instanceof ObjectId) return { type, name, value: shown.value, objectId: shown.objectId };
   if (!(shown instanceof TypedValue) || shown.objectId === undefined) return { type, name, value: shown };
-  const inner = new TypedValue(shown.type, shown.value);
-  if (namesClass(shown)) markAsClassName(inner);
-  return { type, name, value: inner, objectId: shown.objectId };
+  return { type, name, value: new TypedValue(shown.type, shown.value), objectId: shown.objectId };
 }
 
 // A value in a value that names its type. A class, as an object of the app can have the fields `type` and `value` too.
@@ -78,5 +58,5 @@ export class TypedValue implements DecodedValue {
 
 export function withType(type: string, decoded: unknown): TypedValue {
   if (!(decoded instanceof ObjectId)) return new TypedValue(type, decoded);
-  return withId(new TypedValue(type, decoded.value), decoded);
+  return Object.assign(new TypedValue(type, decoded.value), { objectId: decoded.objectId });
 }

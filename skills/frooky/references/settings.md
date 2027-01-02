@@ -112,7 +112,7 @@ Most values need no decoder. The first of these decides how a value is shown, in
 1. Its own `decoder`, which counts for this value only
 2. An entry in `types`, for every value of the type in the file, also for nested ones
 3. The types that frooky knows, e.g. `Intent` or `struct stat`, and every `Map` and list by its elements
-4. A rule: an object by its own `toString()` or `description`, otherwise by its fields
+4. A rule: an object by its own `toString()` or `description`, otherwise by its class and id
 
 A decoder that doesn't fit is left out with a warning, and the next one decides. Keys of a map are never changed. See [How frooky Chooses a Decoder](https://github.com/frooky-org/frooky/blob/main/docs/decoders/README.md#how-frooky-chooses-a-decoder).
 

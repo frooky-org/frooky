@@ -374,11 +374,14 @@ describe("ruleFor()", () => {
       ]).toEqual(["blue", "east", { number: 5 }, { ratio: 1.5 }, "red"]);
     });
 
-    it("decodes a class instance by its fields, whether the hook gets it as an object or as this address", () => {
+    it("decodes a class instance by its class and address, whether the hook gets it as an object or as this address", () => {
       withAppValue("box", (hookValue) => {
         const { $handle: address } = hookValue as SwiftObject;
         const decoder = decoderFor("MASTestApp.MastgBox");
-        expect([hookValue, address].map((value) => decoder.decode(value).value)).toEqual([{ value: 7 }, { value: 7 }]);
+        expect([hookValue, address].map((value) => decoder.decode(value).value)).toEqual([
+          `MASTestApp.MastgBox@${address}`,
+          `MASTestApp.MastgBox@${address}`,
+        ]);
       });
     });
 
@@ -451,7 +454,7 @@ describe("ruleFor()", () => {
     });
 
     it("applies types of the hook file to the class of an object behind AnyObject and Any", () => {
-      const settingsByType = { NSString: { decoder: "hex" }, MastgBox: { decoder: "objectId" } };
+      const settingsByType = { NSString: { decoder: "hex" }, MastgBox: { decoder: "reference" } };
       const decodeOf = (type: string, value: unknown) =>
         new SwiftDecoderResolver({ type, settings: DEFAULT_DECODER_SETTINGS, settingsByType }).resolveDecoder().decode(value).value;
       const anyObject = resolveTypeByMangledName({ address: Memory.allocUtf8String("yXl"), length: 3 })!;
@@ -468,7 +471,9 @@ describe("ruleFor()", () => {
         // `Any` has the class that the value was declared with, here another one than the object has.
         const declared = anyOf(swiftMetadata("Foundation.JSONEncoder"), (address) => address.writePointer((box as SwiftObject).$handle));
         expect(JSON.stringify(decodeOf("[Any]", arrayOf(any, declared)))).toContain("MASTestApp.MastgBox");
-        expect(decoderFor("[Any]").decode(arrayOf(any, declared)).value).toEqual([{ type: "MASTestApp.MastgBox", value: { value: 7 } }]);
+        expect(decoderFor("[Any]").decode(arrayOf(any, declared)).value).toEqual([
+          { type: "MASTestApp.MastgBox", value: `MASTestApp.MastgBox@${(box as SwiftObject).$handle}` },
+        ]);
       });
     });
 
@@ -589,7 +594,10 @@ describe("ruleFor()", () => {
       const [state] = new NativeFunction(init, ["pointer", "pointer", "pointer", "pointer"] as any, [])() as unknown as NativePointer[];
       const md5 = ValueInstance.adopt(swiftMetadata(type), Memory.alloc(Process.pointerSize).writePointer(state));
 
-      expect(JSON.stringify(decoderFor(type).decode(asSwiftObject(md5)).value)).toMatch(
+      const settingsByType = { "CryptoKit.CoreCryptoDigestBuffer<CryptoKit.Insecure.MD5>": { decoder: "fields" } } as const;
+      const decoder = new SwiftDecoderResolver({ type, settings: DEFAULT_DECODER_SETTINGS, settingsByType }).resolveDecoder();
+
+      expect(JSON.stringify(decoder.decode(asSwiftObject(md5)).value)).toMatch(
         /^\{"impl":\{"digestBuffer":\{"ccDigestInfo":"0x[0-9a-f]{6,}","ccDigestCtx":"0x[0-9a-f]{6,}"\}\}\}$/,
       );
     });

@@ -86,24 +86,24 @@ If the hook doesn't run on the main thread, or if the app has replaced one of th
 
 ## Objects and Fields
 
-There is no known type for most classes, e.g. those of the app. frooky decodes such an object by its text, and **falls back to its fields if its class has no text of its own:**
+There is no known type for most classes, e.g. those of the app. frooky decodes such an object by its `-description`:
 
-|     | Decoded by            | If                                                                                               | Example                                                            |
-| :-: | --------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-|  1  | Its `-description`    | Its class has one of its own, or inherits it from a class other than `NSObject`                  | `"<NSURLRequest: 0x13e5cf100> { URL: https://example.org/login }"` |
-|  2  | Its fields            | There is only the `-description` of `NSObject`, which says nothing but the class and the address | `{ "logins": 0 }`                                                  |
-|  3  | Its class and address | It has no field to show, or is beyond the limits below                                           | `"NSObject@0x13e568380"`                                           |
+| Decoded by            | If                                                                                               | Example                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Its `-description`    | Its class has one of its own, or inherits it from a class other than `NSObject`                  | `"<NSURLRequest: 0x13e5cf100> { URL: https://example.org/login }"` |
+| Its class and address | There is only the `-description` of `NSObject`, which says nothing but the class and the address | `"MyApp.Session@0x13e568380"`                                      |
 
-**You can skip the `-description`,** e.g. if it hides what you want to see. Write [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode) at the value or in `types`, and frooky starts with the fields:
+**To see what an object holds, ask for its fields** with [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), at the value or in `types`:
 
 ```yaml
 types:
-  MyApp.Session: { decoder: fields } # its fields, although it has a `-description`
+  MyApp.Session: { decoder: fields } # { "_token": "eyJhbGciOi...", "_user": "MyApp.User@0x13e5681f0" }
+  MyApp.User: { decoder: { fields: [_name] } } # also the `_user` of the Session: { "_name": "alice" }
 ```
 
 - **The fields are the instance variables,** also those of the superclasses. The one of a `@property` starts with a `_`, so you write `fields: [_token]` in a hook file.
 - **Bit fields, unions, vectors and C++ classes,** e.g. a `std::string`, can't be decoded. You see that the object has such a field, but not its value: `"_mode": "[union Mode not decoded]"`.
-- **Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields that can be decoded. With `decoder: fields`, the object itself has no such limits, but the objects in it still do.
+- **An object in a field** is decoded like any other, so its class needs an entry in `types` too.
 - **Apple's own classes** don't always store what their fields say, e.g. an `NSURL`, so `fields` can show wrong values. Use [`call`](./named-decoders.md#call-call-methods-of-an-object) for them, e.g. `{ call: [host, path] }`.
 
 A class written in Swift is decoded as in a [Swift hook](./swift.md#objects-and-fields).

@@ -380,7 +380,7 @@ describe("JavaHookManager", () => {
 
     it("resolves returns with the method's return type and the declared decoder settings", async () => {
       const manager = createTestHookManager(stackTrace, frookyAgent);
-      const returnSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "objectId" as const };
+      const returnSettings = { ...DEFAULT_DECODER_SETTINGS, decoder: "hex" as const };
       const hook: JavaHookDeclaration = {
         javaClass: "java.lang.String",
         method: "indexOf",
@@ -1284,100 +1284,36 @@ describe("JavaHookManager", () => {
   });
 
   describe("a method that returns the object that it was called on", () => {
-    const EDITOR = "android.app.SharedPreferencesImpl$EditorImpl";
-    const newEditor = (): Java.Wrapper => Java.use("android.app.ActivityThread").currentApplication().getSharedPreferences("frooky_test", 0).edit();
-
-    // The return values of the calls on this object.
-    async function returnValuesOf(declaration: JavaHookDeclaration, object: Java.Wrapper, call: () => void) {
+    // The event of the only call on this object.
+    async function eventOf(javaClass: string, method: string, object: Java.Wrapper, ...args: unknown[]) {
       const agent = { addEventToLog: fn() } as unknown as FrookyAgent;
       const manager = createTestHookManager(stackTrace, agent);
-      const [hooks] = (await resultsOf(await manager.resolveHooks([declaration]))) as JavaHook[][];
+      const [hooks] = (await resultsOf(await manager.resolveHooks([javaHook(javaClass, method)]))) as JavaHook[][];
       try {
         manager.registerHooks(hooks);
-        call();
+        (object as any)[method](...args);
       } finally {
         manager.unregisterHooks(hooks);
       }
       const objectId = formatHashCode(identityHashCode(object));
       const events = (agent.addEventToLog as unknown as Mock).mock.calls.map(([event]) => event as JavaHookEvent);
-      return { objectId, returnValues: events.filter((event) => event.objectId === objectId).map((event) => event.returnValue) };
+      const [event, ...others] = events.filter((event) => event.objectId === objectId);
+      expect(others).toEqual([]);
+      return JSON.parse(event.toJsonText());
     }
 
-    const putString = async (settings: Partial<JavaHookDeclaration> = {}) => {
-      const editor = newEditor();
-      const { objectId, returnValues } = await returnValuesOf({ ...javaHook(EDITOR, "putString"), ...settings }, editor, () =>
-        editor.putString("token", "abc"),
-      );
-      expect(returnValues).toHaveLength(1);
-      return { objectId, returnValue: returnValues[0] };
-    };
-    const TOKEN = { type: "java.util.HashMap", value: { token: { type: "java.lang.String", value: "abc" } } };
+    it("is shown like any other object: by its class and the id of the event, or by what it holds", async () => {
+      const editor = Java.use("android.app.ActivityThread").currentApplication().getSharedPreferences("frooky_test", 0).edit();
+      const intent = Java.use("android.content.Intent").$new("android.intent.action.VIEW");
 
-    it("shows it as its class, with the objectId of the event, if it would be shown by its members", async () => {
-      const { objectId, returnValue } = await putString();
+      const edited = await eventOf("android.app.SharedPreferencesImpl$EditorImpl", "putString", editor, "token", "abc");
+      const changed = await eventOf("android.content.Intent", "setPackage", intent, "com.example");
 
-      expect(returnValue).toEqual({ type: "android.content.SharedPreferences$Editor", value: EDITOR, objectId });
-    });
-
-    it("logs no warning for a method that returns no object", async () => {
-      const warn = spyOn(logger, "warn");
-      try {
-        const buffer = Java.use("java.lang.StringBuffer").$new("abc");
-        for (const method of ["length", "setLength", "toString"]) {
-          await returnValuesOf(javaHook("java.lang.StringBuffer", method), buffer, () =>
-            method === "setLength" ? buffer.setLength(2) : buffer[method](),
-          );
-        }
-        expect(warn.mock.calls).toEqual([]);
-      } finally {
-        warn.mockRestore();
-      }
-    });
-
-    it("shows another object of the same class by its members", async () => {
-      const Intent = Java.use("android.content.Intent");
-      const intent = Intent.$new("android.intent.action.VIEW");
-
-      const cloned = await returnValuesOf(javaHook("android.content.Intent", "cloneFilter"), intent, () => intent.cloneFilter());
-      const changed = await returnValuesOf(javaHook("android.content.Intent", "setPackage"), intent, () => intent.setPackage("com.example"));
-
-      expect(cloned.returnValues).toEqual([
-        { type: "android.content.Intent", name: undefined, value: { action: "android.intent.action.VIEW", flags: [] } },
-      ]);
-      expect(changed.returnValues).toEqual([{ type: "android.content.Intent", value: "android.content.Intent", objectId: changed.objectId }]);
-    });
-
-    it("keeps the text of a StringBuilder and the elements of JSON", async () => {
-      const builder = Java.use("java.lang.StringBuilder").$new("a");
-      const json = Java.use("org.json.JSONObject").$new();
-
-      const appended = await returnValuesOf(javaHook("java.lang.StringBuilder", "append"), builder, () => builder.append("b"));
-      const added = await returnValuesOf(javaHook("org.json.JSONObject", "put"), json, () => json.put("user", "alice"));
-
-      expect(appended.returnValues.map((value) => value?.value)).toEqual(["ab"]);
-      expect(added.returnValues.map((value) => value?.value)).toEqual([{ user: { type: "java.lang.String", value: "alice" } }]);
-    });
-
-    it("uses the decoder of the hook file, of the value or of a type, also of a superclass or an interface", async () => {
-      const modified = { decoder: { fields: ["mModified"] } };
-      const own = await putString({ returns: { ...DEFAULT_DECODER_SETTINGS, ...modified } });
-      expect(own.returnValue?.value).toEqual({ mModified: TOKEN });
-
-      for (const type of ["android.app.SharedPreferencesImpl.EditorImpl", "android.content.SharedPreferences.Editor", "java.lang.Object"]) {
-        const { returnValue } = await putString({ settingsByType: { [type]: modified } });
-        expect(returnValue?.value).toEqual({ type: EDITOR, value: { mModified: TOKEN } });
-      }
-      const { objectId, returnValue } = await putString({ settingsByType: { "java.lang.Object": { maxItems: 1 } } });
-      expect(returnValue?.objectId).toBe(objectId);
-    });
-
-    it("shows it by its members to a returnFilter, and with `set`", async () => {
-      const returnFilter = { fields: { modified: { fields: { token: { equals: "abc" } } } } };
-      const filtered = await putString({ returns: { ...DEFAULT_DECODER_SETTINGS, returnFilter } });
-      const replaced = await putString({ returns: { ...DEFAULT_DECODER_SETTINGS, set: null } });
-
-      expect(filtered.returnValue?.value).toEqual({ type: EDITOR, value: { modified: TOKEN, clear: false } });
-      expect(replaced.returnValue).toMatchObject({ originalValue: { type: EDITOR, value: { modified: TOKEN, clear: false } }, value: null });
+      expect(edited.returnValue).toEqual({
+        type: "android.content.SharedPreferences.Editor",
+        value: { type: "android.app.SharedPreferencesImpl.EditorImpl", value: `android.app.SharedPreferencesImpl.EditorImpl@${edited.objectId}` },
+      });
+      expect(changed.returnValue.value).toMatchObject({ action: "android.intent.action.VIEW", package: "com.example" });
     });
   });
 

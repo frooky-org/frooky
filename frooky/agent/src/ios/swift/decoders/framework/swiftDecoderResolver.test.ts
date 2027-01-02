@@ -148,10 +148,9 @@ describe("SwiftDecoderResolver", () => {
       expect(decoderFor("__C.NSDictionary", { types }).decode(dictionary.handle).value).toEqual({
         user: { type: "NSString", value: "0x6869" },
       });
-      expect(decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "objectId" }).decode(dictionary.handle)).toEqual({
+      expect(decoderFor("Swift.Optional<__C.NSDictionary>", { decoder: "reference" }).decode(dictionary.handle)).toEqual({
         type: "Swift.Optional<__C.NSDictionary>",
-        value: "NSDictionary",
-        objectId: String(dictionary.handle),
+        value: `NSDictionary@${String(dictionary.handle)}`,
       });
     });
 
@@ -231,12 +230,12 @@ describe("SwiftDecoderResolver", () => {
     it("is left out with a warning, and the next one shows the value", () => {
       expect(decode("Foundation.Date", { _time: 1.5 }, { name: "start", decoder: "hex" })).toBe("2001-01-01T00:00:01.500Z");
       expect(decode("MASTestApp.MastgPair32", { a: -3, b: 7 }, { decoder: "string" })).toEqual({ a: -3, b: 7 });
-      expect(decode("Swift.String", "abc", { decoder: "objectId" })).toBe("abc");
+      expect(decode("Swift.String", "abc", { decoder: "reference" })).toBe("abc");
       expect(decode("Swift.String", "a", { decoder: "fd" })).toBe("a");
       expect(warnings()).toEqual([
         "Decoder 'hex' doesn't fit Foundation.Date 'start'",
         "Decoder 'string' doesn't fit MASTestApp.MastgPair32",
-        "Decoder 'objectId' doesn't fit Swift.String",
+        "Decoder 'reference' doesn't fit Swift.String",
         "Decoder 'fd' doesn't fit Swift.String: hooks of this language don't have it",
       ]);
     });
@@ -336,18 +335,12 @@ describe("SwiftDecoderResolver", () => {
     });
   });
 
-  describe("decoder: objectId", () => {
-    it("decodes a class instance as its class, with its address", () => {
-      const { objectId, ...shown } = decodeAppValue("box", { decoder: "objectId" });
-      expect(shown).toEqual({ type: "MASTestApp.MastgBox", name: undefined, value: "MASTestApp.MastgBox" });
-      expect(typeof objectId).toBe("string");
-    });
-  });
-
   it("adds the address of an instance as its objectId", () => {
-    const { objectId, value } = decodeAppValue("box", { objectId: true });
-    expect([value, typeof objectId]).toEqual([{ value: 7 }, "string"]);
-    expect(decodeAppValue("box", { types: { MastgBox: { objectId: true } } })).toMatchObject({ value: { value: 7 } });
+    const types: InputTypes = { MastgBox: { objectId: true, decoder: "fields" } };
+    for (const settings of [{ objectId: true, decoder: "fields" }, { types }] as const) {
+      const { objectId, value } = decodeAppValue("box", settings);
+      expect([value, typeof objectId]).toEqual([{ value: 7 }, "string"]);
+    }
     expect(decode("Swift.String", "abc", { objectId: true })).toBe("abc");
   });
 
@@ -361,7 +354,7 @@ describe("SwiftDecoderResolver", () => {
     });
   });
 
-  it("shows an instance of a class without fields by its class and its address", () => {
+  it("shows an instance of a class without a text by its class and its address", () => {
     const store = ObjC.classes["MASTestApp.MastgNumberStore"].alloc().handle;
     expect(decoderFor("MASTestApp.MastgNumberStore").decode(store).value).toBe(`MASTestApp.MastgNumberStore@${store}`);
   });
@@ -524,19 +517,23 @@ describe("swiftFieldsOf()", () => {
     return new NativeFunction(address, "pointer", [])();
   }
 
-  it("shows the fields of a Swift class", () => {
-    expect(decodeInObjc(newSession().handle)).toEqual({ type: SESSION, value: { logins: 0 } });
-    expect(decodeInObjc(newBox())).toEqual({ type: BOX, value: { value: 7 } });
-  });
+  const fieldsOfClass: InputTypes = { [SESSION]: { decoder: "fields" }, [BOX]: { decoder: "fields" } };
 
-  it("shows the fields of a Swift object in a collection", () => {
+  it("shows the fields of a Swift class, also in a collection", () => {
     const session = { type: SESSION, value: { logins: 0 } };
-    expect(decodeInObjc(ObjC.classes.NSArray.arrayWithObject_(newSession()).handle)).toEqual({ type: "NSArray", value: [session] });
+    const array = ObjC.classes.NSArray.arrayWithObject_(newSession()).handle;
+
+    expect(decodeInObjc(newSession().handle, { types: fieldsOfClass })).toEqual(session);
+    expect(decodeInObjc(newBox(), { types: fieldsOfClass })).toEqual({ type: BOX, value: { value: 7 } });
+    expect(decodeInObjc(array, { types: fieldsOfClass })).toEqual({ type: "NSArray", value: [session] });
   });
 
   it("decodes a field with the settings of its Swift type or of its class", () => {
     const session = newSession().handle;
-    expect(decodeInObjc(session, { types: { "Swift.Int": { decoder: "hex" } } })).toEqual({ type: SESSION, value: { logins: "0x0" } });
+    expect(decodeInObjc(session, { types: { ...fieldsOfClass, "Swift.Int": { decoder: "hex" } } })).toEqual({
+      type: SESSION,
+      value: { logins: "0x0" },
+    });
   });
 
   it("shows only the named fields", () => {
@@ -565,7 +562,7 @@ describe("swiftFieldsOf()", () => {
     // It is a `CustomDebugStringConvertible`.
     const createInstance = new NativeFunction(Module.getGlobalExportByName("class_createInstance"), "pointer", ["pointer", "size_t"]);
     const keyPath = createInstance(ObjC.classes._TtCs10AnyKeyPath.handle, 0);
-    expect([keyPath, newBox()].map((object) => objcObjects.ruleFor(typeOfObject(object)).decoder)).toEqual(["string", "fields"]);
+    expect([keyPath, newBox()].map((object) => objcObjects.ruleFor(typeOfObject(object)).decoder)).toEqual(["string", "reference"]);
   });
 
   describe("in a Swift hook", () => {
@@ -593,15 +590,21 @@ describe("swiftFieldsOf()", () => {
 
     it("shows a Swift object as in an Objective-C hook, also one that Objective-C code passes on", () => {
       const session = newSession();
-      expect(decodeInSwift(SESSION, session.handle)).toEqual({ logins: 0 });
-      expect(decodeInSwift("__C.NSObject", session.handle)).toEqual({ type: SESSION, value: { logins: 0 } });
-      expect(decodeInSwift("__C.NSArray", ObjC.classes.NSArray.arrayWithObject_(session).handle)).toEqual([{ type: SESSION, value: { logins: 0 } }]);
+      const value = `${SESSION}@${String(session.handle)}`;
+      expect(decodeInSwift(SESSION, session.handle)).toBe(value);
+      expect(decodeInSwift(SESSION, session.handle, { decoder: "fields" })).toEqual({ logins: 0 });
+      expect(decodeInSwift("__C.NSObject", session.handle)).toEqual({ type: SESSION, value });
+      expect(decodeInSwift("__C.NSArray", ObjC.classes.NSArray.arrayWithObject_(session).handle)).toEqual([{ type: SESSION, value }]);
     });
 
     it("shows the text of a class that describes itself, up to maxLength characters, also in a field", () => {
-      const { sceneBridge } = decodeInSwift("SwiftUI.AppSceneDelegate", sceneDelegate().handle) as Record<string, unknown>;
+      const fields = { decoder: { fields: ["sceneBridge"] } };
+      const { sceneBridge } = decodeInSwift("SwiftUI.AppSceneDelegate", sceneDelegate().handle, fields) as Record<string, unknown>;
       expect(String(sceneBridge)).toMatch(/^SceneBridge: /);
-      const { sceneBridge: cut } = decodeInSwift("SwiftUI.AppSceneDelegate", sceneDelegate().handle, { maxLength: 11 }) as Record<string, unknown>;
+      const { sceneBridge: cut } = decodeInSwift("SwiftUI.AppSceneDelegate", sceneDelegate().handle, { ...fields, maxLength: 11 }) as Record<
+        string,
+        unknown
+      >;
       expect(cut).toBe("SceneBridge...");
     });
 
@@ -623,14 +626,15 @@ describe("swiftFieldsOf()", () => {
         logins: 0,
         isProxy: false,
       });
-      expect(decodeInSwift(BOX, newBox(), { decoder: { call: "echo" } })).toEqual({ value: 7 });
+      expect(decodeInSwift(BOX, newBox(), { decoder: { call: "echo" } })).toMatch(/^MASTestApp\.MastgBox@0x/);
     });
 
     it("checks an object that a field doesn't keep alive", () => {
       const type = `Swift.Unmanaged<${BOX}>`;
       const unmanaged = (object: NativePointer) => decodeInSwift(type, valueAt(metadataOf(Swift.type(type)!), Memory.alloc(8).writePointer(object)));
       const freed = Memory.alloc(64);
-      expect(unmanaged(newBox())).toEqual({ _value: { value: 7 } });
+      const box = newBox();
+      expect(unmanaged(box)).toEqual({ _value: `${BOX}@${box}` });
       expect(unmanaged(freed)).toEqual({ _value: freed.toString() });
     });
   });

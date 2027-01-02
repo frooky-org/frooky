@@ -95,7 +95,7 @@ describe("the fields of a Java object", () => {
     grade.offset.value = -1;
     grade.change.value = -200;
 
-    expect(valueOf("frooky.test.Grade", grade)).toEqual({ letter: "A", offset: -1, change: -200 });
+    expect(valueOf("frooky.test.Grade", grade, { decoder: "fields" })).toEqual({ letter: "A", offset: -1, change: -200 });
     expect(valueOf("frooky.test.Grade", grade, { decoder: { call: "get*" } })).toEqual({ getLetter: "B", getOffset: -2, getChange: -300 });
   });
 
@@ -175,7 +175,7 @@ describe("a class with members whose types the app doesn't have", () => {
   });
 
   it("is shown by its other members", () => {
-    expect(valueOf(className, object)).toEqual({ known: "a" });
+    expect(valueOf(className, object, { decoder: "fields" })).toEqual({ known: "a" });
     expect(valueOf(className, object, { decoder: { call: ["get*"] } })).toEqual({ getKnown: "b" });
   });
 });

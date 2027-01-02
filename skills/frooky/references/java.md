@@ -79,7 +79,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
   Prefer this over copying values from the documentation. **Always set `names` to the constants that the documentation of the API lists for this parameter:** frooky can't tell constants with the same value apart. It shows such a value as a number (a flag as hex) and logs a warning, also if `names` still matches several of them. In `Cipher`, `1` is `ENCRYPT_MODE` for the `opmode` of `init` (`*_MODE`), but `PUBLIC_KEY` for the `wrappedKeyType` of `unwrap` (`*_KEY`). The same applies to flags, e.g. `FLAG_ACTIVITY_*` and `FLAG_RECEIVER_*` of `Intent`.
 
 - **An object is shown by its own `toString()`**, unless frooky knows more about its class, also an object of the app, e.g. of a Kotlin `data class`. `decoder: fields` shows the fields of any object, e.g. if the text hides a password.
-- **An object without a `toString()` is shown by its fields**, also the private ones, two objects deep. Name those that matter: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.
+- **An object without a `toString()` is shown by its class and id**, e.g. `com.example.Session@75da55a`. To see what it holds, name the fields that matter, at the value or in `types`: `decoder: { fields: [token, [isAdmin, admin]] }`, where `[isAdmin, admin]` gives a field another name. `decoder: fields` shows all, also the private ones. An object in a field needs an entry of its own in `types`. Reading a field runs no code. If a name is wrong, the warning lists the fields that the class has.
 - **What only a method tells:** `decoder: { call: [isExpired] }`, also together with `fields`. The event has it as `isExpired`. Only methods without arguments. **`call` runs code of the app and can change what it does,** so use it only if no field has the value, name the methods instead of a pattern such as `"get*"`, and say so in a comment of the hook file.
 - **A list or a map of the app**, e.g. Gson's `LinkedTreeMap`, is shown by its `toString()` too, which can come from a superclass. `decoder: elements` shows its elements.
 - **A class that several hooks pass around** gets an entry in `types` at the top of the file. It applies to every value of the class and its subclasses, also nested ones:
@@ -98,7 +98,7 @@ Quote a value that starts with `*`. A pattern hooks every overload of every matc
   ```
 
 - **In an app minified with R8**, the fields have names such as `a`: name them with `[a, token]`.
-- **The same object in several events:** `{ objectId: true }` adds the `objectId` of the events about an object to its value, e.g. to find which `Cipher` uses which key. A method that returns its own object, e.g. of a builder or an `Editor`, needs no `decoder`: its return value is shown like this already, unless it has a text or elements, e.g. a `StringBuilder`.
+- **The same object in several events:** `{ objectId: true }` adds the `objectId` of the events about an object to its value, e.g. to find which `Cipher` uses which key.
 
 ## Timing and Filters
 

@@ -21,6 +21,8 @@ REPLACEMENTS = [
     for pattern, replacement in (
         (r"0x[0-9a-f]+ \(null:0x[0-9a-f]+\)", "<address>"),
         (r"(?<=:)0x[0-9a-f]+(?=\))", "<address>"),
+        # The id of a Java object, e.g. `android.webkit.WebView@1f2e3d4`.
+        (r"(?<=\w@)[0-9a-f]{1,8}(?=\")", "<id>"),
         (r"\b0x(?:b4[0-9a-f]{14}|7[0-9a-f]{9}|7[0-9a-f]{11}|[1-9a-f][0-9a-f]{8})\b", "<address>"),
         (r"/[^\s\"]*/Containers/Data/Application/[0-9A-F-]{36}", "<container>"),
         (r"\b[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}\b", "<uuid>"),

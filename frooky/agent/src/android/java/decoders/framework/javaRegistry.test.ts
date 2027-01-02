@@ -323,20 +323,13 @@ describe("Android", () => {
     expect(data.available()).toBe(3);
   });
 
-  it("shows SharedPreferences by their file and entries, and an Editor by what it changes", () => {
+  it("shows SharedPreferences by their file and entries", () => {
     const preferences = application().getSharedPreferences("frooky_test", 0);
-    const editor = preferences.edit();
-    editor.clear();
-    editor.putString("token", "abc");
 
     const { file, entries } = valueOf("android.content.SharedPreferences", preferences).value;
 
     expect(file).toMatch(/\/shared_prefs\/frooky_test\.xml$/);
     expect(entries).toEqual(typed("java.util.HashMap", {}));
-    expect(valueOf("android.content.SharedPreferences$Editor", editor).value).toEqual({
-      modified: typed("java.util.HashMap", { token: typedString("abc") }),
-      clear: true,
-    });
   });
 
   it("shows a database by its path and a statement by its SQL and arguments", () => {
@@ -366,56 +359,12 @@ describe("Android", () => {
     expect(decode(Java.use("android.content.ContextWrapper").$new(null))).toBeNull();
   });
 
-  it("shows a WebView by its class and id, also one of the app", async () => {
-    const AppWebView = registerTestClass({
-      name: "frooky.test.AppWebView",
-      superClass: Java.use("android.webkit.WebView"),
-      methods: {
-        $init: {
-          returnType: "void",
-          argumentTypes: ["android.content.Context"],
-          implementation: function (this: Java.Wrapper, context: Java.Wrapper) {
-            this.$super.$init(context);
-          },
-        },
-      },
-    });
-    const decoder = new JavaDecoderResolver({ type: "android.webkit.WebView", settings: DEFAULT_BASE_DECODER_SETTINGS }).resolveDecoder();
+  it("shows an object by its own text, and by its class and id if that waits for a lock", () => {
+    const executor = Java.use("java.util.concurrent.Executors").newCachedThreadPool();
+    const handler = Java.use("android.os.Handler").$new(Java.use("android.os.Looper").getMainLooper());
 
-    // A WebView can only be created on the main thread.
-    const decodedWithId = (javaClass: Java.Wrapper) =>
-      new Promise<[decoded: unknown, objectId: string]>((resolve, reject) =>
-        Java.scheduleOnMainThread(() => {
-          try {
-            const webView = javaClass.$new(application());
-            resolve([decoder.decode(webView), javaIdentityHashCode(webView)]);
-          } catch (e) {
-            reject(e);
-          }
-        }),
-      );
-
-    const [decoded, objectId] = await decodedWithId(Java.use("android.webkit.WebView"));
-    expect(decoded).toEqual({ type: "android.webkit.WebView", value: "android.webkit.WebView", objectId });
-    const [decodedOfApp, idOfApp] = await decodedWithId(AppWebView);
-    expect(decodedOfApp).toEqual({
-      type: "android.webkit.WebView",
-      value: { type: "frooky.test.AppWebView", value: "frooky.test.AppWebView" },
-      objectId: idOfApp,
-    });
-  });
-
-  it("shows an object that an app works with by its class and id", () => {
-    const looper = Java.use("android.os.Looper").getMainLooper();
-    for (const [type, value] of [
-      ["android.os.Looper", looper],
-      ["android.os.Handler", Java.use("android.os.Handler").$new(looper)],
-      ["android.content.res.Resources", application().getResources()],
-    ]) {
-      const decoded = new JavaDecoderResolver({ type, settings: DEFAULT_BASE_DECODER_SETTINGS }).resolveDecoder().decode(value as Java.Wrapper);
-      expect(decoded.value).toBe(type);
-      expect(decoded.objectId).toMatch(/^[0-9a-f]+$/);
-    }
+    expect(valueOf("java.util.concurrent.Executor", executor).value).toBe(`${executor.$className}@${javaIdentityHashCode(executor)}`);
+    expect(valueOf("android.os.Handler", handler)).toMatch(/^Handler \(/);
   });
 });
 

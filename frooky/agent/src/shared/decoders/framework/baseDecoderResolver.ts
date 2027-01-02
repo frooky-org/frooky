@@ -43,7 +43,7 @@ function logChoice(message: string): void {
 
 function onlyReadsFields(decoder: NonNullable<ValueSettings["decoder"]>): boolean {
   const { name, options } = decoderParts(decoder);
-  return name === "objectId" || name === "field" || (name === "fields" && !(options as MembersOptions | undefined)?.call);
+  return name === "reference" || name === "field" || (name === "fields" && !(options as MembersOptions | undefined)?.call);
 }
 
 // The closest source wins, and what none of them says is as for the value around it.
@@ -78,9 +78,6 @@ const decodersByName = cachedByObject(
 
 // Of the parameters and return values with a simple type, see `decoderOfValue()`. Undefined for a type that can't be shared.
 const sharedDecodersOf = cachedByObject((_registry: object) => new Map<string, Decode<any> | undefined>());
-
-// Of an object that is decoded by its fields without a decoder, see `objectLimits()`.
-export const OBJECT_LIMITS = { fields: 50, levels: 2 };
 
 // Decides how a value and the values in it are decoded: docs/decoders/README.md#how-frooky-chooses-a-decoder. The class of each language says what is
 // special about its values.
@@ -168,14 +165,6 @@ export abstract class BaseDecoderResolver<T> {
     return name === undefined ? undefined : this.decodable.settingsByType![name];
   }
 
-  // The decoder of a value of this type if it works, or undefined if the hook file chooses one.
-  protected defaultDecoderOf(type: string): string | undefined {
-    const { type: declared, settings } = this.decodable;
-    const sources = this.sourcesOf(type, declared, {});
-    if (settings.decoder || sources.some(({ origin, settings }) => origin === "hookFile" && settings.decoder)) return undefined;
-    return this.decodersThatFit(this.contextOf(type, settings, declared), declared, sources, false).next().value!.name;
-  }
-
   describe(type: string): string {
     const { type: declared, name } = this.decodable;
     const value = describeTypedValue(declared, name);
@@ -247,7 +236,7 @@ export abstract class BaseDecoderResolver<T> {
       if (!hasId || shown instanceof ObjectId) return shown;
       try {
         const id = converter.toObjectId(value);
-        // An address or `Session@75da55a` says nothing more than the class and the id.
+        // A JNI reference is only an address, which is another one in each call.
         if (id instanceof ObjectId) return decoder === "reference" ? id : new ObjectId(shown, id.objectId);
         warn();
       } catch (e) {
@@ -258,12 +247,7 @@ export abstract class BaseDecoderResolver<T> {
   }
 
   // The closest first. Each is only created if the ones before it don't work.
-  private *decodersThatFit(
-    context: DecoderContext<T>,
-    declared: string | undefined,
-    sources: Source[],
-    isLogged = true,
-  ): Generator<Candidate<T>, undefined> {
+  private *decodersThatFit(context: DecoderContext<T>, declared: string | undefined, sources: Source[]): Generator<Candidate<T>, undefined> {
     const { type } = context;
     const hasOtherType = type !== declared && (declared === undefined || !this.isNamedBy(declared, type));
     for (const { origin, forType, settings } of sources) {
@@ -274,7 +258,7 @@ export abstract class BaseDecoderResolver<T> {
         this.warnOnce(`Decoder '${name}' doesn't fit ${this.describe(type)}`, problem);
         continue;
       }
-      if (forType !== undefined && isLogged) {
+      if (forType !== undefined) {
         const source =
           origin === "registry" ? `known by frooky: ${logTypeName(forType)}` : `'types' of the hook file: ${this.keyInHookFile(forType)}`;
         this.logChoiceOf(type, name, source);
@@ -283,11 +267,11 @@ export abstract class BaseDecoderResolver<T> {
       yield { name, decode, showsType: hasOtherType && (forType !== undefined || declared === undefined) };
     }
     // What a rule gives comes first, and the others are for a value that can't be decoded like that.
-    for (const choice of new Set<DecoderChoice>([this.ruleFor(type, context.settings).decoder ?? "reference", "fields", "reference"])) {
+    for (const choice of new Set<DecoderChoice>([this.ruleFor(type, context.settings).decoder ?? "reference", "reference"])) {
       const { name, options } = decoderParts(choice);
       const decoder = new (this.classOf(choice)!)({ ...context, origin: "rules", options });
       if (!decoder.fits()) continue;
-      if (isLogged) this.logChoiceOf(type, name);
+      this.logChoiceOf(type, name);
       yield { name, decode: decodeOf(decoder), showsType: hasOtherType };
     }
     yield { name: "null", decode: () => null, showsType: hasOtherType };
@@ -329,8 +313,8 @@ export abstract class BaseDecoderResolver<T> {
       if (e instanceof MissingLengthError) return { problem: e };
       problem = e;
     }
-    // The elements of a class of the app, which is decoded by its fields, need code of the app.
-    if (context.defaultDecoder() === "fields") return { problem };
+    // The elements of a class of the app need code of the app.
+    if (context.defaultDecoder() === "reference" && context.converter.can("identity")) return { problem };
     const { elementType } = context.converter;
     // What fits an object is only known when its class is.
     if (elementType !== undefined && !this.runtimeType(elementType)) {
@@ -419,10 +403,6 @@ export abstract class BaseDecoderResolver<T> {
   }
   endsAtTerminator(_type: string, _decoder: string | undefined): boolean {
     return false;
-  }
-  // An object with more fields, or in more objects than `levels`, isn't decoded by its fields without a decoder.
-  objectLimits(_type: string): { fields: number; levels: number } {
-    return OBJECT_LIMITS;
   }
   // A value that a decoder has got from Frida's bridge itself, e.g. a wrapper of a Java object, with the type to decode it as.
   objectOfBridge(_value: object): { value: T; type?: string } | undefined {

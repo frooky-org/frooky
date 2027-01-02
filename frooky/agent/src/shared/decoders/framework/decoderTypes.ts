@@ -18,7 +18,6 @@ export type SettingsOrigin = "hookFile" | "registry" | "rules";
 export type OwnSettings = Readonly<Partial<Record<SettingsOrigin, ValueSettings>>>;
 
 export interface InheritedLimits extends BaseDecoderSettings {
-  objectLevelsLeft?: number;
   // Until the highest `maxDepth`, also if a value in this one has a `maxDepth` of its own.
   levelsLeft?: number;
   // The settings of the hook file whose `maxDepth` counts already.

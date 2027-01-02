@@ -256,7 +256,8 @@ The two events, without their other fields and arguments:
 - **In the settings of the file, a hook collection or a hook,** it applies to every parameter and return value that is an object. It is off by default, as asking Java for an id takes time.
 - **It is about the value itself,** not about the objects in it. A field, a method in `call` or a type in `types` can have the setting too, e.g. `types: { java.security.PrivateKey: { objectId: true } }`.
 - **Values without an identity** have none, e.g. a number, a text, a `String[]`, or a struct or an enum of Swift. A native pointer such as `SSL *` doesn't need one, as its `value` is an address and enough to compare.
-- **Some Java objects have one without the setting,** as the event only shows their class: those [without data of their own](./java.md#objects-and-fields), e.g. a `WebView`, and the return value of a method that returns the object it was called on, e.g. of a builder. `returns: { decoder: fields }` shows this object.
+- **An object without a text of its own** already has the id in its `value`, e.g. `"com.example.Session@75da55a"`. With the setting, a tool can compare the `objectId` without splitting this text.
+- **In a native hook,** a `jobject` or an `id` is only shown by its address. With the setting, you see its class and id.
 
 [Output Format](../output.md#objectid) says how long an `objectId` identifies an object.
 

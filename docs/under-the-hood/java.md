@@ -359,11 +359,12 @@ For example, a parameter has the type `java.util.Map`. In the first call, the ap
 
 A decoder must [not change what the app does](../decoders/README.md#what-is-a-decoder). But in Java, even a getter can do more than return a value: it can create something, wait for a lock or run code of the app. frooky avoids this in two ways.
 
-**It doesn't call methods that the app has written,** except `toString()`. For example, frooky gets the entries of a `HashMap` from a method of Android. If the app has a subclass that overrides this method, frooky shows the text or the fields of the object instead, see [Classes of the App](../decoders/java.md#classes-of-the-app).
+**It doesn't call methods that the app has written,** except `toString()`. For example, frooky gets the entries of a `HashMap` from a method of Android. If the app has a subclass that overrides this method, frooky shows the text of the object instead, see [Classes of the App](../decoders/java.md#classes-of-the-app).
 
 - **Which classes belong to the app:** those whose class loader isn't the one of Android or of the WebView. The standard library of Kotlin is an exception, as its code is known.
 - **One overridden method is enough,** as the code of Android can call it. The `iterator()` of an `AbstractList`, for example, calls `get()` of the app.
-- **A `Proxy`** passes all calls on to the `InvocationHandler` of the app, also `toString()`. So frooky shows its fields.
+- **The `toString()` of `java.lang.Object`** calls the `hashCode()` of the app. So frooky writes the same text itself, e.g. `com.example.Session@75da55a`, with the identity hash code.
+- **A `Proxy`** passes all calls on to the `InvocationHandler` of the app, also `toString()`. So frooky shows its class and id.
 
 **It takes another way where a method of Android does more:**
 
@@ -396,7 +397,6 @@ If a method that frooky calls here is hooked itself, it runs without its hooks, 
 The [steps of a recorded call](./events.md#capture-an-event) are the same as in all hooks, only the filters have another order. What else is special:
 
 - **Exceptions:** each hook records the exception and its `out` arguments, and frooky passes the same exception on. So the app handles it as without a hook, e.g. a `ClassNotFoundException` for an optional class.
-- **A method that returns its own object,** e.g. one of a builder: its arguments already show what the call has changed. So the event has the class and the id of the return value instead of its fields, see [`objectId`](../decoders/settings.md#objectid-follow-an-object). frooky asks JNI whether both references are the same object.
 - **[`set`](./README.md#set-values)** needs no change of registers or memory, as the dispatcher calls the original method itself. But the bridge throws an error in the middle of the call if a new value doesn't fit the type. So frooky checks each value first.
 
 **Sources:** [`javaHookManager.ts`](../../frooky/agent/src/android/java/hook/javaHookManager.ts) (start with `dispatch()`), [`javaSetValue.ts`](../../frooky/agent/src/android/java/hook/javaSetValue.ts) (builds the value of a `set`)

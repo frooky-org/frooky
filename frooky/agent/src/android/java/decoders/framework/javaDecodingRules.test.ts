@@ -3,6 +3,8 @@ import { MAX_DEPTH_MARKER } from "../../../../shared/decoders/framework/expansio
 import type { DecoderArgValues } from "../../../../shared/decoders/framework/decoderArgs";
 import { DEFAULT_BASE_DECODER_SETTINGS } from "../../../../shared/defaultValues";
 import type { DecoderSettings } from "../../../../shared/frookySettings";
+import { setFridaTypesInLogs } from "../../../../shared/logTypeName";
+import { javaIdentityHashCode } from "../helpers/javaValues";
 import { JavaDecoderResolver } from "./javaDecoderResolver";
 
 const decoderOf = (type: string, settings: Partial<DecoderSettings> = {}) =>
@@ -51,23 +53,30 @@ describe("rules for objects of Android and Java", () => {
     );
   });
 
-  it("show the fields of any other", () => {
-    const packet = valueOf("java.net.DatagramPacket", Java.use("java.net.DatagramPacket").$new(javaBytes(0x68, 0x69), 2));
-
-    expect(packet).toEqual({ buf: "hi", bufLength: 2, length: 2, offset: 0, port: -1 });
-  });
-
-  it("show the class and id of an object without fields, or with too many of them", () => {
-    const activityThread = Java.use("android.app.ActivityThread").currentActivityThread();
+  it("show the class and id of any other", () => {
     const object = Java.use("java.lang.Object").$new();
-    const objectId = (Java.use("java.lang.System").identityHashCode(object) >>> 0).toString(16);
 
-    expect(valueOf("java.lang.Object", object)).toBe(`java.lang.Object@${objectId}`);
-    expect(valueOf("android.app.ActivityThread", activityThread)).toMatch(/^android\.app\.ActivityThread@[0-9a-f]+$/);
+    expect(valueOf("java.lang.Object", object)).toBe(`java.lang.Object@${javaIdentityHashCode(object)}`);
   });
 });
 
 describe("rules for objects of the app", () => {
+  it("show a nested class without a toString() like the types of the event, also as the key of a map", () => {
+    const object = registerTestClass({ name: "frooky.test.Outer$Empty" }).$new();
+    const map = Java.use("java.util.HashMap").$new();
+    map.put(object, javaString("a"));
+    const shown = () => [valueOf("frooky.test.Outer$Empty", object), Object.keys(valueOf("java.util.HashMap", map))];
+    const id = javaIdentityHashCode(object);
+
+    expect(shown()).toEqual([`frooky.test.Outer.Empty@${id}`, [`frooky.test.Outer.Empty@${id}`]]);
+    setFridaTypesInLogs(true);
+    try {
+      expect(shown()).toEqual([`frooky.test.Outer$Empty@${id}`, [`frooky.test.Outer$Empty@${id}`]]);
+    } finally {
+      setFridaTypesInLogs(false);
+    }
+  });
+
   let profileClass: Java.Wrapper | undefined;
   function profile(name: string | null, friend: Java.Wrapper | null = null): Java.Wrapper {
     profileClass ??= registerTestClass({
@@ -82,17 +91,14 @@ describe("rules for objects of the app", () => {
     return instance;
   }
 
-  it("show its fields in the order of their names", () => {
-    expect(JSON.stringify(valueOf("frooky.test.Profile", profile("alice")))).toBe('{"admin":true,"age":42,"name":"alice"}');
-  });
+  it("show its class and id, and its fields in the order of their names if the hook file asks for them", () => {
+    const object = profile("alice", profile("bob"));
+    const fields = valueOf("frooky.test.Profile", object, { decoder: "fields" });
 
-  it("show the objects in it, but only two levels of them", () => {
-    const chain = profile("a", profile("b", profile("c")));
-
-    const decoded = valueOf("java.lang.Object", chain).value;
-
-    expect(decoded.friend.value.name).toBe("b");
-    expect(decoded.friend.value.friend.value).toMatch(/^frooky\.test\.Profile@[0-9a-f]+$/);
+    expect(valueOf("frooky.test.Profile", object)).toBe(`frooky.test.Profile@${javaIdentityHashCode(object)}`);
+    expect(Object.keys(fields)).toEqual(["admin", "age", "friend", "name"]);
+    expect(fields).toMatchObject({ admin: true, age: 42, name: "alice" });
+    expect(fields.friend.value).toMatch(/^frooky\.test\.Profile@[0-9a-f]+$/);
   });
 });
 

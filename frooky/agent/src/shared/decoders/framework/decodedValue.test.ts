@@ -2,7 +2,7 @@ import { decodedValueOf, exceptionOfText, ObjectId } from "./decodedValue";
 
 describe("decodedValueOf()", () => {
   it("writes an object in a value with its objectId and no other field", () => {
-    const owner = { dog: new ObjectId("Dog", "0x1", true), home: new ObjectId({ city: "Bern" }, "0x2") };
+    const owner = { dog: new ObjectId("Dog", "0x1"), home: new ObjectId({ city: "Bern" }, "0x2") };
 
     expect(JSON.parse(JSON.stringify(decodedValueOf("Owner", "owner", owner)))).toEqual({
       type: "Owner",

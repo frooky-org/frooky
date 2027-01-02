@@ -12,10 +12,10 @@ import type { BaseValueConverter } from "./valueConverter";
 
 // Of the values in a value. What a pointer points to is no level of its own.
 export function innerLimits(
-  { maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, objectLevelsLeft, levelsLeft = HIGHEST_LIMITS.maxDepth, countedDepths }: InheritedLimits,
+  { maxDepth, maxItems, maxLength, maxBytesRead, byteFormat, levelsLeft = HIGHEST_LIMITS.maxDepth, countedDepths }: InheritedLimits,
   levels = 1,
 ): InheritedLimits {
-  const limits = { maxItems, maxLength, maxBytesRead, byteFormat, objectId: false, objectLevelsLeft, countedDepths };
+  const limits = { maxItems, maxLength, maxBytesRead, byteFormat, objectId: false, countedDepths };
   return { ...limits, maxDepth: maxDepth - levels, levelsLeft: levelsLeft - levels };
 }
 

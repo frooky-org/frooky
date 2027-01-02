@@ -22,7 +22,7 @@ hookCollections:
       - encode(_:)
 
 # Expected events:
-#   init():     objectId of the new instance, returnValue {type: Foundation.JSONEncoder, value: {options: {outputFormatting: {rawValue: 0}, ...}, ...}}
+#   init():     objectId of the new instance, returnValue {type: Foundation.JSONEncoder, value: "Foundation.JSONEncoder@0x10eefabc0"}
 #   encode(_:): the same objectId, argsIn [{type: "Swift.Dictionary<Swift.String, Swift.String>",
 #               value: {token: "frooky-token", user: "admin"}}], returnValue {type: Foundation.Data, value: "{\"token\":\"frooky-token\",\"user\":\"admin\"}"}
 #   And an init() and an encode(_:) event of the encoder in DemoResults.toJson().

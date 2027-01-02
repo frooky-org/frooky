@@ -26,8 +26,8 @@ hookCollections:
       - receivePersistableBundle
       # Docs: https://developer.android.com/reference/android/location/Location
       - receiveLocation
-      # The request of a WebView is shown by its getters. This one is a class of the app, so frooky only reads its fields,
-      # unless the hook file says to call its methods.
+      # The request of a WebView is shown by its getters. This one is a class of the app, so frooky only
+      # shows its class and id, unless the hook file says to call its methods.
       # Docs: https://developer.android.com/reference/android/webkit/WebResourceRequest
       - method: receiveWebResourceRequest
         returns: { decoder: { call: ["get*", "is*", "has*"] } }
@@ -42,6 +42,6 @@ hookCollections:
 #   receivePersistableBundle: {user: {type: java.lang.String, value: "alice"}}
 #   receiveLocation:          {provider: "gps", latitude: 47.3769, longitude: 8.5417, time: "1970-01-01T00:00:00.000Z", hasAccuracy: true, accuracy: 5,
 #                              hasAltitude: false, altitude: 0, ..., mock: false}
-#   receiveWebResourceRequest: argsIn[0].value   {type: org.owasp.mastestapp.ApiRequest, value: {url: "https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/"}}
+#   receiveWebResourceRequest: argsIn[0].value   {type: org.owasp.mastestapp.ApiRequest, value: "org.owasp.mastestapp.ApiRequest@75da55a"}
 #                              returnValue.value {getMethod: "POST", getRequestHeaders: {type: ..., value: {Authorization: {type: java.lang.String, value: "Bearer abc123"}}},
 #                                                 getUrl: {type: android.net.Uri.StringUri, value: "https://mas.owasp.org/MASTG/tools/generic/MASTG-TOOL-0145/"}, isForMainFrame: false, isRedirect: false, hasGesture: false}

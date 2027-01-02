@@ -68,22 +68,18 @@ See [`02_foundation_and_objc_types.yaml`](../examples/ios/swift/03_decoders/02_f
 
 ## Objects and Fields
 
-An instance of a class is decoded by its `description` or `debugDescription`. If its class has none, you see its fields:
+An instance of a class is decoded by its `description` or `debugDescription`. If its class has none, you see the class and the address, e.g. `"MyApp.Session@0x283f2a0c0"`. A class that extends `NSObject` is only decoded by its text if it overrides `description`: a `debugDescription` isn't enough.
 
-```json
-{
-  "type": "MyApp.Session",
-  "name": "session",
-  "value": {
-    "token": "eyJhbGciOiJIUzI1NiJ9",
-    "logins": 1
-  }
-}
+**To see what an instance holds, ask for its stored properties** with [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), or name the ones that matter:
+
+```yaml
+types:
+  MyApp.Session: { decoder: fields } # { "token": "eyJhbGciOiJIUzI1NiJ9", "logins": 1 }
+  MyApp.User: { decoder: { fields: [name] } }
 ```
 
-All stored properties with a value are shown, also private and inherited ones. If frooky can't find the type of one, you see `[type not found, not decoded]`. A class that extends `NSObject` is only decoded by its text if it overrides `description`: a `debugDescription` isn't enough.
-
-**Limits:** frooky decodes the fields of an object and of the objects in it, but no deeper, and only if an object has at most 50 fields. Otherwise, or if no field has a value, you see the class and the address, e.g. `MyApp.Session@0x283f2a0c0`. With [`decoder: fields`](./named-decoders.md#fields-choose-the-fields-to-decode), the object itself has no such limits, but the objects in it still do.
+- **All stored properties** are shown, also private and inherited ones. If frooky can't find the type of one, you see `[type not found, not decoded]`.
+- **An instance in a property** is decoded like any other, so its class needs an entry in `types` too.
 
 See [`08_fields.yaml`](../examples/ios/swift/03_decoders/08_fields.yaml).
 

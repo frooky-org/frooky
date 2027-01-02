@@ -14,7 +14,7 @@ export interface Decodable {
   /** Name shown for the value in events. */
   name?: string;
 
-  /** Where the `decoder` of `settings` comes from: `registry` for a value of a known C function, or for a returned `this` in Java. Set by frooky. Default: `hookFile`. */
+  /** Where the `decoder` of `settings` comes from: `registry` for a value of a known C function. Set by frooky. Default: `hookFile`. */
   origin?: SettingsOrigin;
 
   /** Native hooks: the C type that `types` of the hook file gives for `type`. */

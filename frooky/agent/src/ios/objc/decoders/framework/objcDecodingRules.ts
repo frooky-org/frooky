@@ -28,12 +28,12 @@ export function hasOwnDescription(objcClass: NativePointer): boolean {
   return rootName === SWIFT_ROOT_CLASS ? hasTextInSwift(objcClass) : rootName !== "NSObject";
 }
 
-// How an object is decoded and read whose class frooky doesn't know by name: by a `-description` of its own, or by its fields.
+// How an object is decoded and read whose class frooky doesn't know by name: by a `-description` of its own, or by its class and address.
 export function ruleFor(type: string): TypeRule<NativePointer> {
   const info = infoOf(type);
   if (info) {
     return {
-      decoder: hasOwnDescription(info.handle) ? "string" : "fields",
+      decoder: hasOwnDescription(info.handle) ? "string" : "reference",
       text: description,
       reference: (object) => `${shownName(info)}@${String(object)}`,
       identity,

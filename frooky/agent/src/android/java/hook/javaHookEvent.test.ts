@@ -52,28 +52,28 @@ describe("JavaHookEvent.toJsonText()", () => {
     expect(event.toJsonText(true)).not.toContain("objectClass");
   });
 
-  it("writes the class of an object with an objectId like the types, but not its text", () => {
-    const decoded = decodedValueOf("java.lang.Object", undefined, new ObjectId("a.Outer$Inner", "c437358", true));
-    const nested = decodedValueOf("java.lang.Object", undefined, withType("[I", new ObjectId("[I", "1f2e3d4", true)));
-    const text = decodedValueOf("java.lang.Object", undefined, new ObjectId("a$B", "1", false));
+  it("writes the types of an object with an objectId, and doesn't change its text", () => {
+    const decoded = decodedValueOf("java.lang.Object", undefined, new ObjectId({ inner: new TypedValue("a.Outer$Inner", 1) }, "c437358"));
+    const nested = decodedValueOf("java.lang.Object", undefined, withType("[I", new ObjectId([1], "1f2e3d4")));
+    const text = decodedValueOf("java.lang.Object", undefined, new ObjectId("a$B", "1"));
     const outputOf = (fridaTypes: boolean) =>
       JSON.parse(new JavaHookEvent(hook, undefined, { in: [decoded, text] }, nested).toJsonText(false, fridaTypes));
 
-    expect(outputOf(false).argsIn.map(({ value }: DecodedValue) => value)).toEqual(["a.Outer.Inner", "a$B"]);
-    expect(outputOf(false).returnValue).toEqual({ type: "java.lang.Object", value: { type: "int[]", value: "int[]" }, objectId: "1f2e3d4" });
-    expect(outputOf(true).argsIn.map(({ value }: DecodedValue) => value)).toEqual(["a.Outer$Inner", "a$B"]);
-    expect(outputOf(true).returnValue.value).toEqual({ type: "[I", value: "[I" });
+    expect(outputOf(false).argsIn.map(({ value }: DecodedValue) => value)).toEqual([{ inner: { type: "a.Outer.Inner", value: 1 } }, "a$B"]);
+    expect(outputOf(false).returnValue).toEqual({ type: "java.lang.Object", value: { type: "int[]", value: [1] }, objectId: "1f2e3d4" });
+    expect(outputOf(true).argsIn.map(({ value }: DecodedValue) => value)).toEqual([{ inner: { type: "a.Outer$Inner", value: 1 } }, "a$B"]);
+    expect(outputOf(true).returnValue.value).toEqual({ type: "[I", value: [1] });
   });
 
   it("writes an object in a value with its objectId and no other field", () => {
-    const fields = { handler: new ObjectId("a.Outer$Inner", "c437358", true), text: new ObjectId("a$B", "1f2e3d4") };
+    const fields = { list: new ObjectId([new TypedValue("[B", "0x00")], "c437358"), text: new ObjectId("a$B", "1f2e3d4") };
     const decoded = decodedValueOf("com.example.App", undefined, fields);
     const valueOf = (fridaTypes: boolean) =>
       JSON.parse(new JavaHookEvent(hook, undefined, undefined, decoded).toJsonText(false, fridaTypes)).returnValue.value;
 
     const text = { value: "a$B", objectId: "1f2e3d4" };
-    expect(valueOf(false)).toEqual({ handler: { value: "a.Outer.Inner", objectId: "c437358" }, text });
-    expect(valueOf(true)).toEqual({ handler: { value: "a.Outer$Inner", objectId: "c437358" }, text });
+    expect(valueOf(false)).toEqual({ list: { value: [{ type: "byte[]", value: "0x00" }], objectId: "c437358" }, text });
+    expect(valueOf(true)).toEqual({ list: { value: [{ type: "[B", value: "0x00" }], objectId: "c437358" }, text });
   });
 
   it("writes the types inside a value as in Java, but doesn't change data of the app", () => {
