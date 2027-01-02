@@ -21,7 +21,7 @@ hookCollections:
     hooks:
       - appendingPathComponent(_:isDirectory:)
 
-  # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
+  # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)-654f
   - swiftType: Foundation.Data
     hooks:
       - method: init(base64Encoded:options:)

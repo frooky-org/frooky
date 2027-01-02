@@ -24,7 +24,7 @@ hookCollections:
           - [SEL, selector]
           - [NSString *, name]
           - [id, object]
-      # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/removeobserver(_:)
+      # Docs: https://developer.apple.com/documentation/foundation/notificationcenter/removeobserver(_:)-2yciv
       - method: "-removeObserver:"
         params:
           - [id, observer, { decoder: { fields: [[logins, numberOfLogins]] } }]

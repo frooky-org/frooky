@@ -21,7 +21,7 @@ types:
 
 hookCollections:
   # kern_return_t mach_timebase_info(mach_timebase_info_t info): fills the struct of the caller
-  # Docs: https://developer.apple.com/documentation/kernel/1462446-mach_timebase_info
+  # Docs: https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/mach_time.h
   - module: libsystem_*.dylib
     settings:
       callerFilter: { startsWith: MASTestApp }

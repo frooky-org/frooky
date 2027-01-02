@@ -20,7 +20,7 @@ hookCollections:
           - [NSError **, error, { direction: out }]
 
   # Writes a text into a file
-  # Docs: https://developer.apple.com/documentation/foundation/nsstring/writetofile:atomically:encoding:error:?language=objc
+  # Docs: https://developer.apple.com/documentation/foundation/nsstring/write(tofile:atomically:encoding:)?language=objc
   - objcClass: NSString
     hooks:
       - method: "-writeToFile:atomically:encoding:error:"

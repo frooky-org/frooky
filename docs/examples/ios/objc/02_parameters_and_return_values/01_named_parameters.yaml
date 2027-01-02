@@ -25,7 +25,7 @@ hookCollections:
         params:
           - [NSURL *, url]
 
-  # Docs: https://developer.apple.com/documentation/foundation/nsurl/initwithstring:?language=objc
+  # Docs: https://developer.apple.com/documentation/foundation/nsurl/init(string:)?language=objc
   - objcClass: NSURL
     settings:
       callerFilter: { startsWith: MASTestApp }

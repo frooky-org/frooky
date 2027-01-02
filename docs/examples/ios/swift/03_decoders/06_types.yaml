@@ -26,7 +26,7 @@ hookCollections:
     hooks:
       # Docs: https://developer.apple.com/documentation/foundation/data/init(contentsof:options:)
       - method: init(contentsOf:options:)
-      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)-654f
       - method: init(base64Encoded:options:)
         params: [String, Data.Base64DecodingOptions]
         # the decoder of the return value wins

@@ -39,7 +39,7 @@ hookCollections:
         # init(contentsOf url: URL, options: Data.ReadingOptions = []) throws
         params: [URL, Data.ReadingOptions]
         returns: { decoder: string }
-      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)
+      # Docs: https://developer.apple.com/documentation/foundation/data/init(base64encoded:options:)-654f
       - method: init(base64Encoded:options:)
         # init?(base64Encoded base64String: String, options: Data.Base64DecodingOptions = [])
         params:

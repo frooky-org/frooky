@@ -19,7 +19,7 @@ hookCollections:
       callerFilter: { startsWith: MASTestApp }
     hooks:
       - "-setObject:forKey:"
-      # Docs: https://developer.apple.com/documentation/foundation/nsuserdefaults/stringforkey:?language=objc
+      # Docs: https://developer.apple.com/documentation/foundation/userdefaults/string(forkey:)?language=objc
       - "-stringForKey:"
 
 # Expected events:

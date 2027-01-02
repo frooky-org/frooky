@@ -25,7 +25,7 @@ hookCollections:
       - init(name:value:)
 
   # a generic method of a generic struct
-  # Docs: https://developer.apple.com/documentation/cryptokit/hmac/authenticationcode(for:using:)
+  # Docs: https://developer.apple.com/documentation/cryptokit/hmac/authenticationcode(for:using:)-737ab
   - swiftType: CryptoKit.HMAC
     hooks:
       - authenticationCode(for:using:)
